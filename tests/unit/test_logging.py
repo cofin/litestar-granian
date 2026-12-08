@@ -8,6 +8,7 @@ import logging.config
 import logging.handlers
 import pickle  # ruff: ignore[suspicious-pickle-import]
 import queue
+import sys
 import threading
 from copy import deepcopy
 from types import SimpleNamespace
@@ -49,6 +50,18 @@ class SlottedFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         return f"{self.prefix}::{record.getMessage()}"
+
+
+class MetadataFormatter(logging.Formatter):
+    """User-defined formatter storing dict and list kwargs configured via dictConfig."""
+
+    def __init__(self, *, metadata: dict[str, str], tags: list[str]) -> None:
+        super().__init__()
+        self.metadata = metadata
+        self.tags = tags
+
+    def format(self, record: logging.LogRecord) -> str:
+        return f"{self.metadata['env']}::{','.join(self.tags)}::{record.levelname}::{record.getMessage()}"
 
 
 class AddApplicationFields:
@@ -308,15 +321,7 @@ def test_structlog_formatter_removes_dictconfig_live_state_on_serialization() ->
         logging.getLogger("litestar").handlers.clear()
 
 
-def test_logging_config_formatter_with_defaults_detaches_converting_dict() -> None:
-    logging_config = LoggingConfig(
-        formatters={
-            "standard": {
-                "format": "%(env)s::%(levelname)s::%(message)s",
-                "defaults": {"env": "prod"},
-            }
-        }
-    )
+def _run_with_configured_logging_config(logging_config: LoggingConfig) -> dict[str, Any]:
     logger = logging.getLogger("litestar")
     root_logger = logging.getLogger()
     previous_handlers = list(logger.handlers)
@@ -330,9 +335,7 @@ def test_logging_config_formatter_with_defaults_detaches_converting_dict() -> No
         logging_config.configure()
         granian_config = build_logging_config(logging_config, logger=logger)
         assert granian_config is not None
-        reconstructed = _configured_formatter(granian_config["formatters"]["generic"])
-        assert reconstructed.format(_record()) == "prod::WARNING::served request"
-        assert type(getattr(reconstructed._style, "_defaults", None)) is dict
+        return granian_config
     finally:
         seen_listeners: set[int] = set()
         for handler in (*logger.handlers, *root_logger.handlers):
@@ -349,6 +352,43 @@ def test_logging_config_formatter_with_defaults_detaches_converting_dict() -> No
                 handlers_dict[name] = previous_named_handlers[name]
             else:
                 handlers_dict.pop(name, None)
+
+
+def test_logging_config_custom_formatter_detaches_converting_containers() -> None:
+    logging_config = LoggingConfig(
+        formatters={
+            "standard": {
+                "()": MetadataFormatter,
+                "metadata": {"env": "prod"},
+                "tags": ["api", "edge"],
+            }
+        }
+    )
+
+    granian_config = _run_with_configured_logging_config(logging_config)
+    reconstructed = cast("MetadataFormatter", _configured_formatter(granian_config["formatters"]["generic"]))
+
+    assert reconstructed.format(_record()) == "prod::api,edge::WARNING::served request"
+    assert type(reconstructed.metadata) is dict
+    assert type(reconstructed.tags) is list
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="dictConfig formatter defaults require Python 3.12+")
+def test_logging_config_formatter_with_defaults_detaches_converting_dict() -> None:
+    logging_config = LoggingConfig(
+        formatters={
+            "standard": {
+                "format": "%(env)s::%(levelname)s::%(message)s",
+                "defaults": {"env": "prod"},
+            }
+        }
+    )
+
+    granian_config = _run_with_configured_logging_config(logging_config)
+    reconstructed = _configured_formatter(granian_config["formatters"]["generic"])
+
+    assert reconstructed.format(_record()) == "prod::WARNING::served request"
+    assert type(getattr(reconstructed._style, "_defaults", None)) is dict
 
 
 def test_config_fallback_respects_propagate_and_root_fallback() -> None:

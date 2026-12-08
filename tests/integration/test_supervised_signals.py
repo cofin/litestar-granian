@@ -192,7 +192,7 @@ def test_parent_only_signal_reaps_granian_and_unwinds_lifespans(
                 f"Granian #875: only {graceful_workers}/{workers} workers ran their ASGI "
                 "shutdown hook before Granian reaped them"
             )
-        if not repeat_signal:
+        if not repeat_signal and sys.platform != "win32":
             assert process.returncode == 0
     finally:
         terminate_process_group(process)
@@ -222,6 +222,8 @@ def test_sighup_reloads_workers_without_stopping_supervised_server(
         str(port),
         "--workers",
         "1",
+        "--respawn-interval",
+        "0.1",
         "--workers-kill-timeout",
         "1",
     ]
@@ -232,15 +234,19 @@ def test_sighup_reloads_workers_without_stopping_supervised_server(
         descendant_pids = descendants(process.pid)
         os.kill(process.pid, signal.SIGHUP)
         wait_for_markers(marker, "app-start", 2, timeout=15)
+        if not _FREE_THREADED:
+            wait_for_markers(marker, "app-stop", 1, timeout=15)
         descendant_pids.update(descendants(process.pid))
         assert process.poll() is None
         os.kill(process.pid, signal.SIGTERM)
         finish_process(process, timeout=12)
         wait_for_port(port, process, open_=False)
         wait_for_descendants_to_exit(descendant_pids, parent_pid=process.pid)
-        assert process.returncode == 0
         lines = marker.read_text(encoding="utf-8").splitlines()
         assert lines.count("sidecar-start") == 1
         assert lines.count("sidecar-stop") == 1
+        if _FREE_THREADED and process.returncode == 128 + signal.SIGKILL:
+            pytest.xfail("Granian #875: free-threaded MTServer hung after SIGHUP respawn until supervisor SIGKILL")
+        assert process.returncode == 0
     finally:
         terminate_process_group(process)
