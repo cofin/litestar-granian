@@ -54,24 +54,23 @@ _AnyCallable = Callable[..., Any]
 FC = TypeVar("FC", bound=_AnyCallable | Command)
 
 _GRANIAN_ENV_OVERRIDES = {
-    "--workers": "GRANIAN_WORKERS",
     "--ws": "GRANIAN_WEBSOCKETS",
     "--granian-log": "GRANIAN_LOG_ENABLED",
     "--granian-log-level": "GRANIAN_LOG_LEVEL",
-    "--granian-access-log": "GRANIAN_LOG_ACCESS_ENABLED",
     "--access-log": "GRANIAN_LOG_ACCESS_ENABLED",
-    "--granian-access-log-fmt": "GRANIAN_LOG_ACCESS_FMT",
     "--access-log-fmt": "GRANIAN_LOG_ACCESS_FMT",
-    "--ssl-certfile": "GRANIAN_SSL_CERTIFICATE",
     "--unix-domain-socket": "GRANIAN_UDS",
-    "--reload-dir": "GRANIAN_RELOAD_PATHS",
     "--metrics": "GRANIAN_METRICS_ENABLED",
 }
 _OPTIONS_WITHOUT_GRANIAN_ENV = {
     "--debug",
-    "--pdb",
     "--use-pdb",
     "--create-self-signed-cert",
+    "--file-descriptor",
+    "--reload-include",
+    "--reload-exclude",
+    "--in-subprocess",
+    "--use-litestar-logger",
 }
 
 
@@ -527,7 +526,6 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     envvar="LITESTAR_GRANIAN_USE_LITESTAR_LOGGER",
 )
 def run_command(
-    app: "Litestar",
     host: str,
     port: int,
     fd: int | None,
@@ -612,6 +610,8 @@ def run_command(
     Granian child group owns ASGI workers and returns its normalized exit
     status to this command.
     """  # ruff: ignore[docstring-missing-exception]
+    reload_include = tuple(pattern for pattern in reload_include if pattern)
+    reload_exclude = tuple(pattern for pattern in reload_exclude if pattern)
     reload = reload or bool(reload_paths) or bool(reload_include) or bool(reload_exclude)
     _validate_cli_options(
         fd=fd,
@@ -629,48 +629,51 @@ def run_command(
         in_subprocess=in_subprocess,
         use_litestar_logger=use_litestar_logger,
     )
-    if callable(ctx.obj):
-        ctx.obj = ctx.obj()
-    env: LitestarEnv = ctx.obj
-    if debug:
-        app.debug = True
-        env.app.debug = True
-        os.environ["LITESTAR_DEBUG"] = "1"
-    if pdb:
-        app.pdb_on_exception = True
-        env.app.pdb_on_exception = True
-        os.environ["LITESTAR_PDB"] = "1"
+    with ExitStack() as run_env_stack:
+        if debug:
+            _export_environment(run_env_stack, "LITESTAR_DEBUG", "1")
+        if pdb:
+            _export_environment(run_env_stack, "LITESTAR_PDB", "1")
+        if callable(ctx.obj):
+            ctx.obj = ctx.obj()
+        env: LitestarEnv = ctx.obj
+        if debug:
+            env.app.debug = True
+        if pdb:
+            env.app.pdb_on_exception = True
 
-    _warn_if_only_granian_metrics(env.app, metrics_enabled=metrics_enabled)
+        _warn_if_only_granian_metrics(env.app, metrics_enabled=metrics_enabled)
 
-    if create_self_signed_cert:
-        certificate_path, keyfile_path = create_ssl_files(
-            str(ssl_certificate) if ssl_certificate is not None else None,
-            str(ssl_keyfile) if ssl_keyfile is not None else None,
-            host,
+        if create_self_signed_cert:
+            certificate_path, keyfile_path = create_ssl_files(
+                str(ssl_certificate) if ssl_certificate is not None else None,
+                str(ssl_keyfile) if ssl_keyfile is not None else None,
+                host,
+            )
+            ssl_certificate = Path(certificate_path)
+            ssl_keyfile = Path(keyfile_path)
+
+        quiet_console = bool(os.getenv("LITESTAR_QUIET_CONSOLE"))
+        if not quiet_console and isatty():
+            console.rule("Starting [blue]Granian[/] supervisor", align="left")
+            show_app_info(env.app)
+
+        options = dict(ctx.params)
+        options.pop("in_subprocess", None)
+        options.pop("use_litestar_logger", None)
+        options["reload"] = reload
+        options["reload_include"] = reload_include
+        options["reload_exclude"] = reload_exclude
+        options["ssl_certificate"] = ssl_certificate
+        options["ssl_keyfile"] = ssl_keyfile
+        built_command = _build_granian_command(env, options)
+        exit_code = _run_supervised(
+            env,
+            built_command,
+            workers_kill_timeout=workers_kill_timeout,
+            host=host,
+            port=port,
         )
-        ssl_certificate = Path(certificate_path)
-        ssl_keyfile = Path(keyfile_path)
-
-    quiet_console = bool(os.getenv("LITESTAR_QUIET_CONSOLE"))
-    if not quiet_console and isatty():
-        console.rule("Starting [blue]Granian[/] supervisor", align="left")
-        show_app_info(env.app)
-
-    options = dict(ctx.params)
-    options.pop("in_subprocess", None)
-    options.pop("use_litestar_logger", None)
-    options["reload"] = reload
-    options["ssl_certificate"] = ssl_certificate
-    options["ssl_keyfile"] = ssl_keyfile
-    built_command = _build_granian_command(env, options)
-    exit_code = _run_supervised(
-        env,
-        built_command,
-        workers_kill_timeout=workers_kill_timeout,
-        host=host,
-        port=port,
-    )
 
     if not quiet_console:
         console.print("[yellow]Granian workers stopped.[/]")
@@ -695,12 +698,8 @@ def _run_supervised(
             pass_fds=built_command.pass_fds,
         )
         signal_forwarder = _SignalForwarder(supervisor)
-        exports = (("LITESTAR_APP", env.app_path), ("LITESTAR_HOST", host), ("LITESTAR_PORT", str(port)))
-        for name, value in exports:
-            previous = os.environ.get(name)
-            existed = name in os.environ
-            os.environ[name] = value
-            stack.callback(_restore_environment, name, existed, previous)
+        for name, value in (("LITESTAR_APP", env.app_path), ("LITESTAR_HOST", host), ("LITESTAR_PORT", str(port))):
+            _export_environment(stack, name, value)
         stack.callback(signal_forwarder.restore)
         stack.enter_context(_server_lifespan(env.app))
         signal_forwarder.install()
@@ -824,8 +823,10 @@ def _is_litestar_prometheus_type(value: object, names: set[str]) -> bool:
     )
 
 
-def _restore_environment(name: str, existed: bool, previous: str | None) -> None:
-    if existed and previous is not None:
-        os.environ[name] = previous
+def _export_environment(stack: ExitStack, name: str, value: str) -> None:
+    previous = os.environ.get(name)
+    os.environ[name] = value
+    if previous is None:
+        stack.callback(os.environ.pop, name, None)
     else:
-        os.environ.pop(name, None)
+        stack.callback(os.environ.__setitem__, name, previous)

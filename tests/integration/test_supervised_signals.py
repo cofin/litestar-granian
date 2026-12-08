@@ -192,5 +192,55 @@ def test_parent_only_signal_reaps_granian_and_unwinds_lifespans(
                 f"Granian #875: only {graceful_workers}/{workers} workers ran their ASGI "
                 "shutdown hook before Granian reaped them"
             )
+        if not repeat_signal:
+            assert process.returncode == 0
+    finally:
+        terminate_process_group(process)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGHUP is POSIX-only")
+def test_sighup_reloads_workers_without_stopping_supervised_server(
+    create_app_file: CreateAppFileFixture,
+    tmp_project_dir: Path,
+    tmp_path: Path,
+) -> None:
+    app_file = create_app_file("supervised_sighup.py", content=_APP)
+    marker = tmp_path / "lifespan_sighup.txt"
+    port = free_port()
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join((str(tmp_project_dir), env.get("PYTHONPATH", "")))
+    env["SUPERVISOR_MARKER"] = str(marker)
+    env["PYTHONUNBUFFERED"] = "1"
+    command = [
+        sys.executable,
+        "-m",
+        "litestar",
+        "--app",
+        f"{app_file.stem}:app",
+        "run",
+        "--port",
+        str(port),
+        "--workers",
+        "1",
+        "--workers-kill-timeout",
+        "1",
+    ]
+    process = start_process(command, cwd=tmp_project_dir, env=env)
+    try:
+        wait_for_port(port, process, open_=True)
+        wait_for_markers(marker, "app-start", 1, timeout=15)
+        descendant_pids = descendants(process.pid)
+        os.kill(process.pid, signal.SIGHUP)
+        wait_for_markers(marker, "app-start", 2, timeout=15)
+        descendant_pids.update(descendants(process.pid))
+        assert process.poll() is None
+        os.kill(process.pid, signal.SIGTERM)
+        finish_process(process, timeout=12)
+        wait_for_port(port, process, open_=False)
+        wait_for_descendants_to_exit(descendant_pids, parent_pid=process.pid)
+        assert process.returncode == 0
+        lines = marker.read_text(encoding="utf-8").splitlines()
+        assert lines.count("sidecar-start") == 1
+        assert lines.count("sidecar-stop") == 1
     finally:
         terminate_process_group(process)

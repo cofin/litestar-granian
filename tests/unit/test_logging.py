@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import atexit
+import base64
 import json
 import logging
 import logging.config
 import logging.handlers
+import pickle  # ruff: ignore[suspicious-pickle-import]
 import queue
 import threading
 from copy import deepcopy
@@ -12,8 +15,9 @@ from typing import Any, cast
 
 import pytest
 from granian.log import LOGGING_CONFIG
+from litestar.logging import LoggingConfig, StructLoggingConfig
 
-from litestar_granian.logging import build_logging_config
+from litestar_granian.logging import build_logging_config, load_serialized_formatter
 
 
 class PrefixFormatter(logging.Formatter):
@@ -267,10 +271,6 @@ def test_structlog_formatter_removes_dictconfig_live_state_on_serialization() ->
         assert granian_config is not None
 
         payload = granian_config["formatters"]["generic"]["payload"]
-
-        import base64
-        import pickle  # ruff: ignore[suspicious-pickle-import]
-
         reconstructed = pickle.loads(base64.b64decode(payload.encode("ascii")))  # ruff: ignore[suspicious-pickle-usage]
 
         def _check_no_live_state(obj: Any, visited: set[int] | None = None) -> None:
@@ -306,3 +306,94 @@ def test_structlog_formatter_removes_dictconfig_live_state_on_serialization() ->
         handlers_dict.pop("output", None)
         handlers_dict.pop("queue", None)
         logging.getLogger("litestar").handlers.clear()
+
+
+def test_logging_config_formatter_with_defaults_detaches_converting_dict() -> None:
+    logging_config = LoggingConfig(
+        formatters={
+            "standard": {
+                "format": "%(env)s::%(levelname)s::%(message)s",
+                "defaults": {"env": "prod"},
+            }
+        }
+    )
+    logger = logging.getLogger("litestar")
+    root_logger = logging.getLogger()
+    previous_handlers = list(logger.handlers)
+    previous_propagate = logger.propagate
+    previous_root_handlers = list(root_logger.handlers)
+    handlers_dict = cast("dict[str, logging.Handler]", getattr(logging, "_handlers", {}))
+    previous_named_handlers = {
+        name: handlers_dict[name] for name in ("console", "queue_listener") if name in handlers_dict
+    }
+    try:
+        logging_config.configure()
+        granian_config = build_logging_config(logging_config, logger=logger)
+        assert granian_config is not None
+        reconstructed = _configured_formatter(granian_config["formatters"]["generic"])
+        assert reconstructed.format(_record()) == "prod::WARNING::served request"
+        assert type(getattr(reconstructed._style, "_defaults", None)) is dict
+    finally:
+        seen_listeners: set[int] = set()
+        for handler in (*logger.handlers, *root_logger.handlers):
+            listener = getattr(handler, "listener", None)
+            if listener is not None and id(listener) not in seen_listeners:
+                seen_listeners.add(id(listener))
+                atexit.unregister(listener.stop)
+                listener.stop()
+        logger.handlers = previous_handlers
+        logger.propagate = previous_propagate
+        root_logger.handlers = previous_root_handlers
+        for name in ("console", "queue_listener"):
+            if name in previous_named_handlers:
+                handlers_dict[name] = previous_named_handlers[name]
+            else:
+                handlers_dict.pop(name, None)
+
+
+def test_config_fallback_respects_propagate_and_root_fallback() -> None:
+    no_propagate = SimpleNamespace(
+        formatters={"root_fmt": {"()": PrefixFormatter, "prefix": "root"}},
+        handlers={"root_h": {"formatter": "root_fmt"}},
+        loggers={"litestar": {"handlers": [], "propagate": False}},
+        root={"handlers": ["root_h"]},
+    )
+    propagating = SimpleNamespace(
+        formatters={"root_fmt": {"()": PrefixFormatter, "prefix": "root"}},
+        handlers={
+            "null_h": {"class": "logging.NullHandler"},
+            "root_h": {"formatter": "root_fmt"},
+        },
+        loggers={"litestar": {"handlers": ["null_h"], "propagate": True}},
+        root={"handlers": ["root_h"]},
+    )
+    logger = _new_logger()
+    logger.propagate = False
+
+    assert build_logging_config(no_propagate, logger=logger) is None
+    config = build_logging_config(propagating, logger=logger)
+    assert config is not None
+    assert _configured_formatter(config["formatters"]["generic"]).format(_record()) == "root::warning::served request"
+
+
+def test_struct_logging_config_unwraps_standard_lib_logging_config() -> None:
+    pytest.importorskip("structlog")
+    struct_config = StructLoggingConfig(
+        standard_lib_logging_config=LoggingConfig(formatters={"standard": {"()": PrefixFormatter, "prefix": "wrapped"}})
+    )
+    logger = _new_logger()
+    logger.propagate = False
+
+    config = build_logging_config(struct_config, logger=logger)
+
+    assert config is not None
+    assert _configured_formatter(config["formatters"]["generic"]).format(_record()) == (
+        "wrapped::warning::served request"
+    )
+
+
+def test_load_serialized_formatter_rejects_objects_without_format() -> None:
+    payload = base64.b64encode(pickle.dumps({"not": "a formatter"})).decode("ascii")
+
+    with pytest.raises(TypeError, match="format"):
+        load_serialized_formatter(payload)

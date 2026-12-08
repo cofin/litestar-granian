@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from click import Option
 from click.testing import CliRunner
 from litestar.cli.commands.core import run_command as litestar_run_command
@@ -50,32 +51,35 @@ def test_help_exposes_only_truthful_compatibility_aliases() -> None:
     assert "--granian-access-log-fmt" in access_log_fmt_option.opts
 
 
-def test_help_descriptions_explain_litestar_and_granian_behavior() -> None:
-    expected_help = {
-        "reload": "Enable auto reload when application files change",
-        "host": "Host address to bind to",
-        "port": "Port to bind to",
-        "uds": "Unix Domain Socket path",
-        "http": "HTTP version to use: auto, HTTP/1, or HTTP/2",
-        "pdb": "Drop into PDB on an exception",
-        "wc": ("Number of Granian application workers (processes on GIL builds; threads on free-threaded builds)"),
-        "runtime_threads": (
-            "Number of Rust network I/O threads per worker; does not control Python application parallelism"
+@pytest.mark.parametrize(
+    ("name", "description"),
+    [
+        ("reload", "Enable auto reload when application files change"),
+        ("host", "Host address to bind to"),
+        ("port", "Port to bind to"),
+        ("uds", "Unix Domain Socket path"),
+        ("http", "HTTP version to use: auto, HTTP/1, or HTTP/2"),
+        ("pdb", "Drop into PDB on an exception"),
+        ("wc", "Number of Granian application workers (processes on GIL builds; threads on free-threaded builds)"),
+        (
+            "runtime_threads",
+            "Number of Rust network I/O threads per worker; does not control Python application parallelism",
         ),
-        "runtime_mode": (
-            "Granian Rust runtime mode (single/multi-threaded/auto-detect); ASGI auto resolves to multi-threaded"
+        (
+            "runtime_mode",
+            "Granian Rust runtime mode (single/multi-threaded/auto-detect); ASGI auto resolves to multi-threaded",
         ),
-        "ssl_certificate": "SSL certificate file (Granian alias: --ssl-certificate)",
-        "ssl_keyfile": "SSL private key file (PKCS#8 format only)",
-        "reload_paths": "Paths to watch for changes; repeatable",
-        "reload_include": "Glob patterns for files to include when watching for file changes",
-        "reload_exclude": "Glob patterns for files to exclude when watching for file changes",
-        "workers_kill_timeout": "Granian worker shutdown timeout; the parent deadline adds five seconds",
-        "log_config": "Explicit Granian JSON dictConfig; completely overrides automatic formatter matching",
-        "process_name": "Set a custom name for Granian processes",
-    }
-
+        ("ssl_certificate", "SSL certificate file (Granian alias: --ssl-certificate)"),
+        ("ssl_keyfile", "SSL private key file (PKCS#8 format only)"),
+        ("reload_paths", "Paths to watch for changes; repeatable"),
+        ("reload_include", "Glob patterns for files to include when watching for file changes"),
+        ("reload_exclude", "Glob patterns for files to exclude when watching for file changes"),
+        ("workers_kill_timeout", "Granian worker shutdown timeout; the parent deadline adds five seconds"),
+        ("log_config", "Explicit Granian JSON dictConfig; completely overrides automatic formatter matching"),
+        ("process_name", "Set a custom name for Granian processes"),
+    ],
+)
+def test_help_descriptions_explain_litestar_and_granian_behavior(name: str, description: str) -> None:
     actual_help = {parameter.name: parameter.help for parameter in run_command.params if isinstance(parameter, Option)}
 
-    for name, description in expected_help.items():
-        assert description in (actual_help[name] or "")
+    assert description in (actual_help[name] or "")

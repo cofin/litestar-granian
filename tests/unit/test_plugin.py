@@ -6,9 +6,11 @@ from unittest.mock import MagicMock
 
 import pytest
 from click import Group
+from litestar import Litestar
+from litestar.cli.commands.core import _server_lifespan  # pyright: ignore[reportPrivateUsage]
 from litestar.config.app import AppConfig
 from litestar.logging import LoggingConfig
-from litestar.plugins import CLIPluginProtocol, InitPlugin
+from litestar.plugins import CLIPlugin, InitPlugin
 
 from litestar_granian.cli import run_command
 from litestar_granian.plugin import GranianPlugin
@@ -18,7 +20,17 @@ def test_plugin_uses_current_litestar_base_classes() -> None:
     plugin = GranianPlugin()
 
     assert isinstance(plugin, InitPlugin)
-    assert isinstance(plugin, CLIPluginProtocol)
+    assert isinstance(plugin, CLIPlugin)
+
+
+def test_plugin_registers_with_litestar_app_and_server_lifespan() -> None:
+    plugin = GranianPlugin()
+    app = Litestar(plugins=[plugin])
+
+    assert plugin in app.plugins.init
+    assert plugin in app.plugins.cli
+    with _server_lifespan(app):
+        pass
 
 
 def test_on_cli_init_registers_run_command_on_supplied_group() -> None:

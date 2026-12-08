@@ -71,18 +71,19 @@ class _GranianSupervisor:
             popen_kwargs["start_new_session"] = True
             if self.pass_fds:
                 popen_kwargs["pass_fds"] = self.pass_fds
-        process = subprocess.Popen(self.command, **popen_kwargs)
-        self._process = process
         self._install_deadline_handler()
-        pending_signals, self._pending_signals = self._pending_signals, []
-        for signum in pending_signals:
-            self.forward(signum)
-
         try:
+            process = subprocess.Popen(self.command, **popen_kwargs)
+            self._process = process
+            pending_signals, self._pending_signals = self._pending_signals, []
+            for signum in pending_signals:
+                self.forward(signum)
             return _map_exit_code(self._wait(process))
         except BaseException:
-            if process.poll() is None:
+            if self._process is not None and self._process.poll() is None:
                 self._kill_group()
+                with suppress(OSError, subprocess.TimeoutExpired):
+                    self._process.wait(timeout=1.0)
             raise
         finally:
             self._cancel_deadline()
@@ -102,14 +103,12 @@ class _GranianSupervisor:
         if self._process is None:
             self._pending_signals.append(signum)
             return
-
-        if hasattr(signal, "SIGHUP") and signum == signal.SIGHUP:
-            self._send_group_signal(signum)
+        if self._process.poll() is not None:
             return
 
         is_windows_break = self.platform == "win32" and signum == getattr(signal, "SIGBREAK", None)
         if signum not in {signal.SIGINT, signal.SIGTERM} and not is_windows_break:
-            self._send_group_signal(signum)
+            self._send_child_signal(signum)
             return
 
         if self._termination_forwarded:
@@ -117,7 +116,7 @@ class _GranianSupervisor:
             return
 
         self._termination_forwarded = True
-        self._send_group_signal(signum)
+        self._send_child_signal(signum)
         self._arm_deadline()
 
     def _install_deadline_handler(self) -> None:
@@ -144,7 +143,7 @@ class _GranianSupervisor:
     def _handle_deadline(self, _signum: int, _frame: FrameType | None) -> None:
         self._kill_group()
 
-    def _send_group_signal(self, signum: int) -> None:
+    def _send_child_signal(self, signum: int) -> None:
         process = self._process
         if process is None or process.poll() is not None:
             return
@@ -152,7 +151,7 @@ class _GranianSupervisor:
             process.send_signal(getattr(signal, "CTRL_BREAK_EVENT", signal.SIGTERM))
         else:
             with suppress(ProcessLookupError):
-                os.killpg(process.pid, signum)
+                os.kill(process.pid, signum)
 
     def _kill_group(self) -> None:
         process = self._process

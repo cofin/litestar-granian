@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import signal
 import socket
 import subprocess
@@ -8,6 +9,8 @@ import time
 from pathlib import Path
 
 import pytest
+
+from tests.integration._runtime import free_port, start_process, terminate_process_group
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="inherited file descriptors are POSIX-only")
@@ -67,3 +70,41 @@ def _request_when_ready(process: subprocess.Popen[str], port: int) -> bytes:
             time.sleep(0.05)
     msg = f"server did not accept inherited socket on port {port}"
     raise AssertionError(msg)
+
+
+def test_app_dir_serves_requests_through_supervised_granian(tmp_path: Path) -> None:
+    app_dir = tmp_path / "external_app_src"
+    app_dir.mkdir()
+    (app_dir / "external_demo.py").write_text(
+        "from litestar import Litestar, get\n"
+        "from litestar_granian import GranianPlugin\n"
+        "@get('/')\n"
+        "async def hello() -> dict[str, str]:\n"
+        "    return {'hello': 'app-dir'}\n"
+        "app = Litestar(route_handlers=[hello], plugins=[GranianPlugin()])\n",
+        encoding="utf-8",
+    )
+    port = free_port()
+    process = start_process(
+        [
+            sys.executable,
+            "-m",
+            "litestar",
+            "--app-dir",
+            str(app_dir),
+            "--app",
+            "external_demo:app",
+            "run",
+            "--port",
+            str(port),
+            "--granian-no-log",
+        ],
+        cwd=tmp_path,
+        env=os.environ.copy(),
+    )
+    try:
+        response = _request_when_ready(process, port)
+        assert response.startswith(b"HTTP/1.1 200 OK")
+        assert b'"hello":"app-dir"' in response
+    finally:
+        terminate_process_group(process)

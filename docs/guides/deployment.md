@@ -21,12 +21,12 @@ Keep the `litestar` process at the top of the service tree. Service managers and
 ```mermaid
 flowchart LR
     Signal["SIGINT / SIGTERM"] --> Parent["Litestar Parent"]
-    Parent --> Forward["Forward Signal to Granian Group"]
+    Parent --> Forward["Forward Signal to Granian Supervisor"]
     Forward --> Wait["Await workers-kill-timeout + 5s"]
     Wait --> Lifespan["Unwind Litestar server_lifespan"]
 ```
 
-1. The first `SIGINT` or `SIGTERM` is forwarded to the Granian process group.
+1. The first `SIGINT` or `SIGTERM` is forwarded to the Granian supervisor process.
 2. The parent waits for `--workers-kill-timeout` plus five seconds.
 3. A second termination signal or an expired deadline forcefully terminates the Granian process group.
 4. Litestar unwinds its `server_lifespan` context managers before the parent exits.

@@ -26,8 +26,10 @@ class _ReloadPatternFilter(DefaultFilter):
         includes: tuple[str, ...] | None = None,
         excludes: tuple[str, ...] | None = None,
     ) -> None:
-        configured_includes = includes if includes is not None else self.include_patterns
-        configured_excludes = excludes if excludes is not None else self.exclude_patterns
+        raw_includes = includes if includes is not None else self.include_patterns
+        raw_excludes = excludes if excludes is not None else self.exclude_patterns
+        configured_includes = tuple(pattern for pattern in raw_includes if pattern)
+        configured_excludes = tuple(pattern for pattern in raw_excludes if pattern)
         default_includes = () if "*.py" in configured_excludes else ("*.py",)
         self._includes = tuple(dict.fromkeys((*default_includes, *configured_includes)))
         default_excludes = (".*", ".py[cod]", ".sw.*", "~*")
@@ -43,8 +45,10 @@ class _ReloadPatternFilter(DefaultFilter):
         candidate = Path(path)
         if not any(candidate.match(pattern) for pattern in self._includes):
             return False
-        if any(directory == candidate or directory in candidate.parents for directory in self._exclude_dirs):
-            return False
+        if self._exclude_dirs:
+            resolved = candidate.resolve()
+            if any(directory == resolved or directory in resolved.parents for directory in self._exclude_dirs):
+                return False
         if any(candidate.match(pattern) for pattern in self._excludes):
             return False
         return super().__call__(change, path)
@@ -135,6 +139,7 @@ def _probe_granian_compatibility(granian_cli: Any) -> None:
 
 def _configure_server(granian_cli: Any) -> None:
     from granian._granian import SocketHolder
+    from granian.server.mp import MPServer
 
     includes = _load_patterns("LITESTAR_GRANIAN_RELOAD_INCLUDES")
     excludes = _load_patterns("LITESTAR_GRANIAN_RELOAD_EXCLUDES")
@@ -164,8 +169,11 @@ def _configure_server(granian_cli: Any) -> None:
             holder_values = {"fd": inherited_fd, "uds": is_uds, "backlog": self.backlog}
             self._shd = socket_holder_factory(*(holder_values[name] for name in _SOCKET_HOLDER_PARAMETERS))
             self._sfd = self._shd.get_fd()
-            self._sso = socket.socket(fileno=self._sfd)
-            self._sso.set_inheritable(True)
+            if isinstance(self, MPServer):
+                self._sso = socket.socket(fileno=self._sfd)
+                self._sso.set_inheritable(True)
+            else:
+                os.set_inheritable(self._sfd, True)
 
     setattr(granian_cli, "Server", LitestarGranianServer)
 
