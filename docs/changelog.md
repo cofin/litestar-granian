@@ -2,6 +2,22 @@
 
 All notable changes to `litestar-granian` are documented in this file.
 
+## 0.17.1
+
+### Changed
+
+- Updated `GranianPlugin` to subclass `litestar.plugins.CLIPlugin` instead of `CLIPluginProtocol` and removed its redundant `on_app_init` override (inherited from `InitPlugin`).
+- Simplified `README.md` and aligned package metadata ([#86](https://github.com/cofin/litestar-granian/pull/86)).
+- Bumped `amannn/action-semantic-pull-request` from `6.1.1` to `6.1.2` in `.github/workflows/pr-title.yml` ([#87](https://github.com/cofin/litestar-granian/pull/87)).
+
+### Fixed
+
+- Forwarded POSIX `SIGHUP`, `SIGINT`, and `SIGTERM` directly to the Granian supervisor PID via `os.kill` while keeping `os.killpg(..., SIGKILL)` for forced escalation, fixing `SIGHUP` worker reloads under `spawn` and clean exit status `0` under `--reload`; eliminated a startup signal/deadline race, guarded post-exit signal forwarding, and reaped the child process on supervisor exceptions.
+- Forwarded Litestar's `--app-dir` (`LitestarEnv.cwd`) to Granian via `--working-dir` (or `PYTHONPATH` when a distinct `--working-dir` is also supplied) so application modules and custom formatters under `--app-dir` remain importable in workers.
+- Detached nested `logging.config.ConvertingDict`, `ConvertingList`, and `ConvertingTuple` containers via a custom `pickle.Pickler` dispatch table in `build_logging_config`, fixing `_FormatterSetupError` crashes on `LoggingConfig` formatters using `defaults` or dict/list kwargs, and aligned `_formatter_from_config` root fallback with `propagate` semantics.
+- Avoided creating an un-detached `_sso` socket wrapper on free-threaded `MTServer` instances in `litestar_granian._runner` when inheriting `--fd` sockets, filtered empty reload patterns before `Path.match`, and resolved candidate paths against symlinked excluded directories.
+- Restored `LITESTAR_DEBUG` and `LITESTAR_PDB` in the parent process environment after `litestar run` exits, removed nonexistent `GRANIAN_*` environment variable declarations from non-Granian CLI options, rejected `"."`, `".."`, and path-separated values as native static `directory_index` filenames, and corrected the inverted `--access-log` alias table in `docs/reference/compatibility.md`.
+
 ## 0.17.0
 
 ### Added
