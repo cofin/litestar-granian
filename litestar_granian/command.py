@@ -100,7 +100,10 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
     _add_value(argv, "rss-samples", options.get("rss_samples"))
     _add_bool(argv, "factory", env.is_app_factory)
 
-    _add_value(argv, "working-dir", options.get("working_dir"), absolute_path=True)
+    working_dir, app_dir_pythonpath = _resolve_working_dir(env, options.get("working_dir"))
+    _add_value(argv, "working-dir", working_dir, absolute_path=True)
+    if app_dir_pythonpath is not None:
+        environment["PYTHONPATH"] = app_dir_pythonpath
     _add_repeated(argv, "env-files", options.get("env_files"), absolute_path=True)
     _add_bool(argv, "reload", options.get("reload"))
     _add_repeated(argv, "reload-paths", options.get("reload_paths"), absolute_path=True)
@@ -118,7 +121,7 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
         _add_value(argv, "metrics-address", options.get("metrics_address"))
         _add_value(argv, "metrics-port", options.get("metrics_port"))
 
-    plugin = _get_plugin(env)
+    plugin = next((item for item in env.app.plugins if isinstance(item, GranianPlugin)), None) or GranianPlugin()
     static_config = _resolve_static_mounts(
         env.app,
         static_mode=plugin.static,
@@ -137,7 +140,7 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
         _add_value(argv, "log-config", explicit_log_config, absolute_path=True)
         return _GranianCommand(argv, environment=environment, pass_fds=pass_fds)
 
-    log_config = build_logging_config(env.app.logging_config)
+    log_config = build_logging_config(getattr(env.app, "logging_config", None))
     if log_config is None:
         return _GranianCommand(argv, environment=environment, pass_fds=pass_fds)
 
@@ -153,16 +156,9 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
     return _GranianCommand(argv, (config_path,), environment, pass_fds)
 
 
-def _get_plugin(env: "LitestarEnv") -> GranianPlugin:
-    for plugin in env.app.plugins:
-        if isinstance(plugin, GranianPlugin):
-            return plugin
-    return GranianPlugin()
-
-
 def _compatibility_process(options: Mapping[str, Any]) -> tuple[str, dict[str, str], tuple[int, ...]]:
-    reload_include = tuple(options.get("reload_include") or ())
-    reload_exclude = tuple(options.get("reload_exclude") or ())
+    reload_include = tuple(pattern for pattern in (options.get("reload_include") or ()) if pattern)
+    reload_exclude = tuple(pattern for pattern in (options.get("reload_exclude") or ()) if pattern)
     fd = options.get("fd")
     environment: dict[str, str] = {}
     if reload_include:
@@ -171,8 +167,30 @@ def _compatibility_process(options: Mapping[str, Any]) -> tuple[str, dict[str, s
         environment["LITESTAR_GRANIAN_RELOAD_EXCLUDES"] = json.dumps(reload_exclude)
     if fd is not None:
         environment["LITESTAR_GRANIAN_FILE_DESCRIPTOR"] = str(fd)
-    runner_module = "litestar_granian._runner" if environment else "granian"
+    use_compat_runner = bool(reload_include or reload_exclude or fd is not None)
+    runner_module = "litestar_granian._runner" if use_compat_runner else "granian"
     return runner_module, environment, (fd,) if fd is not None else ()
+
+
+def _resolve_working_dir(env: "LitestarEnv", explicit_working_dir: Path | None) -> tuple[Path | None, str | None]:
+    env_cwd = getattr(env, "cwd", None)
+    if env_cwd is None:
+        return explicit_working_dir, None
+    resolved_app_dir = Path(env_cwd).resolve()
+    if explicit_working_dir is None:
+        if resolved_app_dir != Path.cwd().resolve():
+            return resolved_app_dir, None
+        return None, None
+    resolved_working_dir = Path(explicit_working_dir).resolve()
+    if resolved_app_dir == resolved_working_dir:
+        return explicit_working_dir, None
+    existing_pythonpath = os.environ.get("PYTHONPATH")
+    if existing_pythonpath:
+        entries = existing_pythonpath.split(os.pathsep)
+        if str(resolved_app_dir) in entries:
+            return explicit_working_dir, None
+        return explicit_working_dir, os.pathsep.join((str(resolved_app_dir), existing_pythonpath))
+    return explicit_working_dir, str(resolved_app_dir)
 
 
 def _add_bool(argv: list[str], name: str, value: object) -> None:

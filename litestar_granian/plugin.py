@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, Literal
 
-from litestar.plugins import CLIPluginProtocol, InitPlugin
+from litestar.plugins import CLIPlugin, InitPlugin
 
 if TYPE_CHECKING:
     try:
@@ -10,12 +10,10 @@ if TYPE_CHECKING:
     except ImportError:
         from click import Group
 
-    from litestar.config.app import AppConfig
-
 StaticMode = Literal["off", "auto"]
 
 
-class GranianPlugin(InitPlugin, CLIPluginProtocol):
+class GranianPlugin(InitPlugin, CLIPlugin):
     """Register the supervised Granian runtime with Litestar's CLI.
 
     Args:
@@ -47,6 +45,3 @@ class GranianPlugin(InitPlugin, CLIPluginProtocol):
         from litestar_granian.cli import run_command
 
         cli.add_command(run_command)
-
-    def on_app_init(self, app_config: "AppConfig") -> "AppConfig":
-        return super().on_app_init(app_config)

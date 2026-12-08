@@ -12,14 +12,14 @@
 
 The plugin owns Litestar's `run` compatibility surface. It preserves Litestar option aliases when they describe the same setting and forwards Granian-native option names to the child process group.
 
-| Litestar-Compatible Spelling | Granian Setting |
+| Litestar-Compatible or Plugin Alias | Granian Setting |
 | --- | --- |
 | `--web-concurrency` or `--wc` | `--workers` |
 | `--unix-domain-socket` | `--uds` |
 | `--ssl-certfile` | `--ssl-certificate` |
 | `--reload-dir` | `--reload-paths` |
-| `--access-log` or `--no-access-log` | `--granian-access-log` or `--granian-no-access-log` |
-| `--access-log-fmt` | `--granian-access-log-fmt` |
+| `--granian-access-log` or `--granian-no-access-log` | `--access-log` or `--no-access-log` |
+| `--granian-access-log-fmt` | `--access-log-fmt` |
 
 ## Environment Precedence
 

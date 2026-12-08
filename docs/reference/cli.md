@@ -22,7 +22,7 @@ Network binding, socket handoff, HTTP/WebSocket protocol toggles, and process me
 | --- | --- | --- | --- |
 | `-H` `--host` | `text` | `127.0.0.1` | Host address to bind to. Env: `LITESTAR_HOST` or `GRANIAN_HOST` |
 | `-p` `--port` | `integer` | `8000` | Port to bind to. Env: `LITESTAR_PORT` or `GRANIAN_PORT` |
-| `-F` `--fd` `--file-descriptor` | `integer` | - | Bind to a socket from this file descriptor. Env: `LITESTAR_FILE_DESCRIPTOR` or `GRANIAN_FILE_DESCRIPTOR` |
+| `-F` `--fd` `--file-descriptor` | `integer` | - | Bind to a socket from this file descriptor. Env: `LITESTAR_FILE_DESCRIPTOR` |
 | `-U` `--uds` `--unix-domain-socket` | `path` | - | Unix Domain Socket path. Env: `LITESTAR_UNIX_DOMAIN_SOCKET` or `GRANIAN_UDS` |
 | `--uds-permissions` | `octal integer` | - | Unix Domain Socket permissions (octal). Env: `GRANIAN_UDS_PERMISSIONS` |
 | `--http` | `choice(auto | 1 | 2)` | `auto` | HTTP version to use: auto, HTTP/1, or HTTP/2. Env: `GRANIAN_HTTP` |
@@ -113,8 +113,8 @@ Watchfiles auto-reload filters, Litestar debug/PDB toggles, and deprecated compa
 | --- | --- | --- | --- |
 | `-r` `--reload` `--no-reload` | `flag` | `disabled` | Enable auto reload when application files change. Env: `LITESTAR_RELOAD` or `GRANIAN_RELOAD` |
 | `-R` `--reload-dir` `--reload-paths` | `path` | - | Paths to watch for changes; repeatable. Env: `LITESTAR_RELOAD_DIRS` or `GRANIAN_RELOAD_PATHS` |
-| `-I` `--reload-include` | `path` | - | Glob patterns for files to include when watching for file changes. Env: `LITESTAR_RELOAD_INCLUDES` or `GRANIAN_RELOAD_INCLUDE` |
-| `-E` `--reload-exclude` | `path` | - | Glob patterns for files to exclude when watching for file changes. Env: `LITESTAR_RELOAD_EXCLUDES` or `GRANIAN_RELOAD_EXCLUDE` |
+| `-I` `--reload-include` | `path` | - | Glob patterns for files to include when watching for file changes. Env: `LITESTAR_RELOAD_INCLUDES` |
+| `-E` `--reload-exclude` | `path` | - | Glob patterns for files to exclude when watching for file changes. Env: `LITESTAR_RELOAD_EXCLUDES` |
 | `--reload-ignore-dirs` | `text` | - | Names of directories to ignore. Extends the default directory list in watchfiles' default filter. Env: `GRANIAN_RELOAD_IGNORE_DIRS` |
 | `--reload-ignore-patterns` | `text` | - | File/directory name patterns (regex) to ignore changes for. Extends the default list of patterns to ignore in watchfiles' default filter. Env: `GRANIAN_RELOAD_IGNORE_PATTERNS` |
 | `--reload-ignore-paths` | `path` | - | Absolute paths to ignore changes for. Env: `GRANIAN_RELOAD_IGNORE_PATHS` |
@@ -122,5 +122,5 @@ Watchfiles auto-reload filters, Litestar debug/PDB toggles, and deprecated compa
 | `--reload-ignore-worker-failure/--no-reload-ignore-worker-failure` | `flag` | `disabled` | Ignore worker failures when auto reload is enabled. Env: `GRANIAN_RELOAD_IGNORE_WORKER_FAILURE` |
 | `-d` `--debug` | `flag` | - | Run app in debug mode. Env: `LITESTAR_DEBUG` |
 | `-P` `--pdb` `--use-pdb` | `flag` | - | Drop into PDB on an exception. Env: `LITESTAR_PDB` |
-| `--in-subprocess/--no-subprocess` | `flag` | `False` | Deprecated compatibility option; supervised execution is always used. Env: `LITESTAR_GRANIAN_IN_SUBPROCESS` or `GRANIAN_IN_SUBPROCESS` |
-| `--use-litestar-logger/--no-litestar-logger` | `flag` | `False` | Deprecated compatibility option; formatter matching is automatic. Env: `LITESTAR_GRANIAN_USE_LITESTAR_LOGGER` or `GRANIAN_USE_LITESTAR_LOGGER` |
+| `--in-subprocess/--no-subprocess` | `flag` | `False` | Deprecated compatibility option; supervised execution is always used. Env: `LITESTAR_GRANIAN_IN_SUBPROCESS` |
+| `--use-litestar-logger/--no-litestar-logger` | `flag` | `False` | Deprecated compatibility option; formatter matching is automatic. Env: `LITESTAR_GRANIAN_USE_LITESTAR_LOGGER` |

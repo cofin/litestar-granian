@@ -5,10 +5,10 @@ import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, cast
 from urllib.parse import urlsplit
 
-StaticMode = Literal["off", "auto"]
+from litestar_granian.plugin import StaticMode
 
 logger = logging.getLogger("litestar_granian.static")
 
@@ -88,9 +88,7 @@ def _validate_provider_config(provider_config: Any) -> _StaticMounts | None:
             message = f"static route must be a local absolute path: {route!r}"
             raise ValueError(message)
         route = cast("str", route)
-        if directory_index is not None and (
-            not isinstance(directory_index, str) or not directory_index or Path(directory_index).name != directory_index
-        ):
+        if directory_index is not None and not _is_valid_directory_index(directory_index):
             message = "static directory index must be a filename"
             raise ValueError(message)
         if not isinstance(directory, (str, os.PathLike)):
@@ -114,6 +112,14 @@ def _validate_provider_config(provider_config: Any) -> _StaticMounts | None:
     )
 
 
+def _is_valid_directory_index(directory_index: object) -> bool:
+    if not isinstance(directory_index, str) or not directory_index:
+        return False
+    if directory_index in {".", ".."} or "/" in directory_index or "\\" in directory_index:
+        return False
+    return Path(directory_index).name == directory_index
+
+
 def _is_local_absolute_route(route: object) -> bool:
     if not isinstance(route, str) or not route.startswith("/") or route.startswith("//"):
         return False
@@ -126,6 +132,7 @@ def _directory_has_entries(directory: Path) -> bool:
         return next(entries, None) is not None
 
 
-def _fallback(_reason: str) -> _StaticMounts | None:
+def _fallback(reason: str) -> _StaticMounts | None:
+    logger.debug("Falling back to Litestar static files: %s", reason)
     logger.info("Using Litestar for static files")
     return None

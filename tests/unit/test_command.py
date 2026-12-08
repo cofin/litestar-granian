@@ -3,14 +3,16 @@ from __future__ import annotations
 import json
 import logging
 import multiprocessing
+import os
 import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import granian.cli as granian_cli
 import pytest
-from click import UsageError
+from click import Parameter, UsageError
 from granian.constants import HTTPModes, Loops
 from granian.log import LogLevels
 from litestar.logging import LoggingConfig
@@ -29,12 +31,20 @@ def _isolate_litestar_logger(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(command, "build_logging_config", lambda config: build_logging_config(config, logger=logger))
 
 
-def _env(plugin: GranianPlugin | None = None, logging_config: object | None = None) -> Any:
+def _env(
+    plugin: GranianPlugin | None = None,
+    logging_config: object | None = None,
+    *,
+    is_app_factory: bool = False,
+    cwd: Path | None = None,
+    extra_plugins: tuple[object, ...] = (),
+) -> Any:
     plugin = plugin or GranianPlugin()
     return SimpleNamespace(
         app_path="app:app",
-        is_app_factory=False,
-        app=SimpleNamespace(logging_config=logging_config, plugins=[plugin]),
+        is_app_factory=is_app_factory,
+        cwd=cwd,
+        app=SimpleNamespace(logging_config=logging_config, plugins=[plugin, *extra_plugins]),
     )
 
 
@@ -443,14 +453,103 @@ def test_litestar_reload_environment_values_are_comma_separated(name: str) -> No
     assert parameter.type.envvar_list_splitter == ","
 
 
-def test_every_native_option_exposes_a_granian_environment_source() -> None:
-    litestar_only = {"debug", "pdb", "create_self_signed_cert"}
+_EXPECTED_GRANIAN_ENV = {
+    opt: f"GRANIAN_{parameter.name.upper()}"
+    for parameter in granian_cli.cli.params
+    if parameter.name is not None
+    for opt in parameter.opts
+    if opt.startswith("--")
+}
+_NON_GRANIAN_OPTIONS = {
+    "debug",
+    "pdb",
+    "create_self_signed_cert",
+    "fd",
+    "reload_include",
+    "reload_exclude",
+    "in_subprocess",
+    "use_litestar_logger",
+}
 
-    for parameter in run_command.params:
-        if parameter.name in litestar_only:
-            continue
-        envvars = [parameter.envvar] if isinstance(parameter.envvar, str) else list(parameter.envvar or ())
-        assert any(envvar.startswith("GRANIAN_") for envvar in envvars), parameter.name
+
+@pytest.mark.parametrize("parameter", run_command.params, ids=lambda param: param.name or "")
+def test_every_native_option_matches_granian_environment_contract(parameter: Parameter) -> None:
+    envvars = [parameter.envvar] if isinstance(parameter.envvar, str) else list(parameter.envvar or ())
+    if parameter.name in _NON_GRANIAN_OPTIONS:
+        assert not any(envvar.startswith("GRANIAN_") for envvar in envvars), parameter.name
+        return
+    matched = {_EXPECTED_GRANIAN_ENV[opt] for opt in parameter.opts if opt in _EXPECTED_GRANIAN_ENV}
+    if parameter.name == "log_enabled":
+        matched = {"GRANIAN_LOG_ENABLED"}
+    elif parameter.name == "log_level":
+        matched = {"GRANIAN_LOG_LEVEL"}
+    assert matched, parameter.name
+    assert matched <= set(envvars), (parameter.name, matched, envvars)
+
+
+def test_built_command_parses_through_granian_cli_and_supports_factory_and_auto_static(tmp_path: Path) -> None:
+
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "main.js").write_text("console.log('ok')")
+    provider = SimpleNamespace(
+        get_static_server_config=lambda: SimpleNamespace(
+            placement="native",
+            mounts=(SimpleNamespace(route="/assets", directory=assets, directory_index="index.html"),),
+            fallback_reason=None,
+        )
+    )
+    app_dir = tmp_path / "src"
+    app_dir.mkdir()
+    built = _build_granian_command(
+        _env(
+            GranianPlugin(static="auto"),
+            is_app_factory=True,
+            cwd=app_dir,
+            extra_plugins=(provider,),
+        ),
+        _options(),
+    )
+    try:
+        assert "--factory" in built.argv
+        assert f"--working-dir={app_dir.resolve()}" in built.argv
+        assert "--static-path-route=/assets" in built.argv
+        assert f"--static-path-mount={assets.resolve()}" in built.argv
+        assert "--static-path-dir-to-file=index.html" in built.argv
+        ctx = granian_cli.cli.make_context("granian", built.argv[3:])
+        assert ctx.params["factory"] is True
+        assert ctx.params["working_dir"] == app_dir.resolve()
+        assert ctx.params["static_path_route"] == ("/assets",)
+    finally:
+        built.cleanup()
+
+
+def test_app_dir_and_distinct_working_dir_prepends_pythonpath_without_compat_runner(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app_dir = tmp_path / "app_dir"
+    working_dir = tmp_path / "working_dir"
+    app_dir.mkdir()
+    working_dir.mkdir()
+    monkeypatch.setenv("PYTHONPATH", "/existing/path")
+
+    built = _build_granian_command(_env(cwd=app_dir), _options(working_dir=working_dir))
+    try:
+        assert built.argv[:4] == [sys.executable, "-m", "granian", "app:app"]
+        assert f"--working-dir={working_dir.resolve()}" in built.argv
+        assert built.environment["PYTHONPATH"] == os.pathsep.join((str(app_dir.resolve()), "/existing/path"))
+    finally:
+        built.cleanup()
+
+
+def test_empty_reload_patterns_do_not_trigger_compatibility_runner() -> None:
+    built = _build_granian_command(_env(), _options(reload_include=("",), reload_exclude=("",)))
+    try:
+        assert built.argv[:4] == [sys.executable, "-m", "granian", "app:app"]
+        assert built.environment == {}
+    finally:
+        built.cleanup()
 
 
 def test_reload_does_not_mutate_global_multiprocessing_state() -> None:

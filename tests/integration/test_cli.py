@@ -112,16 +112,24 @@ def test_metrics_warn_when_litestar_prometheus_is_not_configured(
 def test_metrics_warning_is_suppressed_for_litestar_prometheus(
     runner: CliRunner,
     root_command: LitestarGroup,
-    app_file: Path,
+    create_app_file: CreateAppFileFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    prometheus_app = create_app_file(
+        "prometheus_app.py",
+        content=(
+            "from litestar import Litestar\n"
+            "from litestar_granian import GranianPlugin\n"
+            "PrometheusPlugin = type('PrometheusPlugin', (), {'__module__': 'litestar.plugins.prometheus.plugin'})\n"
+            "app = Litestar(plugins=[GranianPlugin(), PrometheusPlugin()])\n"
+        ),
+    )
     run_supervised = MagicMock(return_value=0)
     monkeypatch.setattr(cli, "_run_supervised", run_supervised)
-    monkeypatch.setattr(cli, "_has_litestar_prometheus_instrumentation", MagicMock(return_value=True))
 
     result = runner.invoke(
         root_command,
-        ["--app", f"{app_file.stem}:app", "run", "--metrics"],
+        ["--app", f"{prometheus_app.stem}:app", "run", "--metrics"],
     )
 
     assert result.exit_code == 0, result.output
@@ -171,7 +179,7 @@ def test_ssl_client_verification_requires_ca(
         (["--workers-max-rss", "256"], "--workers-max-rss"),
     ],
 )
-def test_free_threaded_usage_errors_precede_app_and_supervisor_startup(
+def test_free_threaded_usage_errors_precede_command_and_supervisor_startup(
     runner: CliRunner,
     root_command: LitestarGroup,
     app_file: Path,
@@ -255,6 +263,77 @@ def test_pdb_matches_litestar_run_behavior(
 
     assert result.exit_code == 0, result.output
     assert observed == {"pdb_env": "1", "pdb_on_exception": True}
+    assert os.getenv("LITESTAR_PDB") == "0"
+
+
+@pytest.mark.parametrize(("args", "env"), [(["--debug"], {}), ([], {"LITESTAR_DEBUG": "true"})])
+def test_debug_matches_litestar_run_and_restores_parent_environment(
+    runner: CliRunner,
+    root_command: LitestarGroup,
+    app_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    args: list[str],
+    env: dict[str, str],
+) -> None:
+    observed: dict[str, object] = {}
+
+    def run_supervised(litestar_env: Any, *_args: object, **_kwargs: object) -> int:
+        observed["debug_env"] = os.getenv("LITESTAR_DEBUG")
+        observed["debug"] = litestar_env.app.debug
+        return 0
+
+    monkeypatch.setattr(cli, "_run_supervised", run_supervised)
+    monkeypatch.delenv("LITESTAR_DEBUG", raising=False)
+    result = runner.invoke(
+        root_command,
+        ["--app", f"{app_file.stem}:app", "run", *args],
+        env=env,
+    )
+
+    assert result.exit_code == 0, result.output
+    assert observed == {"debug_env": "1", "debug": True}
+    assert "LITESTAR_DEBUG" not in os.environ
+
+
+def test_nonzero_supervisor_exit_code_propagates_to_cli(
+    runner: CliRunner,
+    root_command: LitestarGroup,
+    app_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli, "_run_supervised", MagicMock(return_value=42))
+
+    result = runner.invoke(
+        root_command,
+        ["--app", f"{app_file.stem}:app", "run"],
+    )
+
+    assert result.exit_code == 42
+
+
+def test_litestar_app_dir_is_forwarded_as_granian_working_dir(
+    runner: CliRunner,
+    root_command: LitestarGroup,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app_dir = tmp_path / "external_src"
+    app_dir.mkdir()
+    (app_dir / "nested_app.py").write_text(
+        "from litestar import Litestar\n"
+        "from litestar_granian import GranianPlugin\n"
+        "app = Litestar(plugins=[GranianPlugin()])\n"
+    )
+    run_supervised = MagicMock(return_value=0)
+    monkeypatch.setattr(cli, "_run_supervised", run_supervised)
+
+    result = runner.invoke(
+        root_command,
+        ["--app-dir", str(app_dir), "--app", "nested_app:app", "run"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert f"--working-dir={app_dir.resolve()}" in run_supervised.call_args.args[1].argv
 
 
 def test_reload_dir_alias_is_forwarded(
@@ -377,10 +456,8 @@ def test_litestar_and_granian_uds_aliases_are_forwarded(
         ["--http", "HTTP2"],
     ],
 )
-def test_native_range_and_choice_validation(args: list[str]) -> None:
-    from click.testing import CliRunner
-
-    result = CliRunner().invoke(cli.run_command, args)
+def test_native_range_and_choice_validation(runner: CliRunner, args: list[str]) -> None:
+    result = runner.invoke(cli.run_command, args)
 
     assert result.exit_code == 2
 

@@ -3,12 +3,13 @@
 """Reconstruct Litestar's active formatter in Granian's logging config."""
 
 import base64
+import copyreg
+import io
 import logging
 import logging.config
 import pickle  # ruff: ignore[suspicious-pickle-import]
 from collections.abc import Iterable, Mapping, Sequence
 from copy import deepcopy
-from types import MemberDescriptorType
 from typing import Any, Protocol, cast
 
 from granian.log import LOGGING_CONFIG
@@ -126,11 +127,17 @@ def _formatter_from_config(logging_config: object | None) -> _LogFormatter | Non
     logger_config = loggers.get("litestar", {}) if isinstance(loggers, Mapping) else {}
     if not isinstance(logger_config, Mapping):
         logger_config = {}
-    handler_names = _handler_names(logger_config.get("handlers"))
-    if not handler_names and isinstance(root, Mapping):
-        handler_names = _handler_names(root.get("handlers"))
-
-    formatter_config = _formatter_config_from_handler_names(handler_names, handlers, formatters)
+    formatter_config = _formatter_config_from_handler_names(
+        _handler_names(logger_config.get("handlers")),
+        handlers,
+        formatters,
+    )
+    if formatter_config is None and logger_config.get("propagate", True) and isinstance(root, Mapping):
+        formatter_config = _formatter_config_from_handler_names(
+            _handler_names(root.get("handlers")),
+            handlers,
+            formatters,
+        )
     if formatter_config is None:
         return None
     if _is_formatter(formatter_config):
@@ -179,31 +186,16 @@ def _handler_names(value: object) -> list[str]:
 
 
 def _serialized_formatter(formatter: _LogFormatter) -> dict[str, str]:
-    formatter_type = type(formatter)
-    clone = formatter_type.__new__(formatter_type)
-    state = getattr(formatter, "__dict__", None)
-
-    if isinstance(state, dict):
-        detached_state = state.copy()
-        for key in ("processors", "foreign_pre_chain"):
-            if key in detached_state and detached_state[key] is not None:
-                detached_state[key] = list(detached_state[key])
-        clone.__dict__.update(detached_state)
-
-    for formatter_class in formatter_type.__mro__:
-        for key, descriptor in vars(formatter_class).items():
-            if not isinstance(descriptor, MemberDescriptorType):
-                continue
-            try:
-                value = descriptor.__get__(formatter, formatter_type)
-            except AttributeError:
-                continue
-            if key in {"processors", "foreign_pre_chain"} and value is not None:
-                value = list(value)
-            descriptor.__set__(clone, value)
-
+    buffer = io.BytesIO()
+    pickler = pickle.Pickler(buffer, protocol=pickle.HIGHEST_PROTOCOL)
+    dispatch_table = copyreg.dispatch_table.copy()
+    dispatch_table[logging.config.ConvertingDict] = lambda value: (dict, (dict(value),))
+    dispatch_table[logging.config.ConvertingList] = lambda value: (list, (list(value),))
+    dispatch_table[logging.config.ConvertingTuple] = lambda value: (tuple, (tuple(value),))
+    pickler.dispatch_table = dispatch_table
     try:
-        payload = base64.b64encode(pickle.dumps(clone, protocol=pickle.HIGHEST_PROTOCOL)).decode("ascii")
+        pickler.dump(formatter)
+        payload = base64.b64encode(buffer.getvalue()).decode("ascii")
         load_serialized_formatter(payload)
     except Exception as error:
         raise _setup_error(error) from error
