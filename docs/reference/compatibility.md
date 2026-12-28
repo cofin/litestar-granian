@@ -2,7 +2,7 @@
 
 ## Package Requirements
 
-`litestar-granian` requires Python `>= 3.11`, Litestar `>= 2.25.0` (including Litestar 3.0), and Granian `>= 2.8.5`. Its public runtime API exports:
+`litestar-granian` requires Python `>= 3.11`, Litestar `>= 2.25.0` (including Litestar 3.0), and Granian `>= 2.8.10`. Its public runtime API exports:
 
 - [`litestar_granian.GranianPlugin`](plugin.md#litestar_granian.GranianPlugin)
 - [`litestar_granian.__project__`](plugin.md#litestar_granian.__project__)

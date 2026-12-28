@@ -23,7 +23,7 @@ classifiers = [
 ]
 dependencies = [
   "litestar>=2.25.0",
-  "granian[all]>=2.8.5",
+  "granian[all]>=2.8.10",
   "rich>=13.0.0",
   "rich-click>=1.9",
 ]
@@ -57,9 +57,9 @@ Source = "https://github.com/cofin/litestar-granian"
 
 [project.optional-dependencies]
 cli = ["litestar[cli]>=2.25.0"]
-rloop = ["granian[rloop]>=2.8.5"]
-uvloop = ["granian[uvloop]>=2.8.5"]
-winloop = ["granian[winloop]>=2.8.5"]
+rloop = ["granian[rloop]>=2.8.10"]
+uvloop = ["granian[uvloop]>=2.8.10"]
+winloop = ["granian[winloop]>=2.8.10"]
 
 ######################
 # Build & Versioning #

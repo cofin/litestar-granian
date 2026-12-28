@@ -18,7 +18,7 @@ from typing import Any, cast
 import pytest
 from granian.log import LOGGING_CONFIG
 
-from litestar_granian.logging import build_logging_config, load_serialized_formatter
+from litestar_granian.logging import _resolve_std_stream, build_logging_config, load_serialized_formatter
 
 
 class PrefixFormatter(logging.Formatter):
@@ -545,3 +545,8 @@ def test_load_serialized_formatter_rejects_objects_without_format() -> None:
 
     with pytest.raises(TypeError, match="format"):
         load_serialized_formatter(payload)
+
+
+def test_resolve_std_stream_rejects_arbitrary_sys_attributes() -> None:
+    with pytest.raises(ValueError, match="Unsupported stdio stream"):
+        _resolve_std_stream("modules")

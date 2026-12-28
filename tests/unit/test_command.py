@@ -483,6 +483,29 @@ _NON_GRANIAN_OPTIONS = {
 }
 
 
+_PLUGIN_LONG_OPTIONS = {
+    opt
+    for parameter in run_command.params
+    for opt in (*parameter.opts, *getattr(parameter, "secondary_opts", ()))
+    if opt.startswith("--")
+}
+_MANAGED_GRANIAN_OPTIONS = {"app", "interface", "factory", "version", "log_enabled", "log_level"}
+
+
+@pytest.mark.parametrize("parameter", granian_cli.cli.params, ids=lambda param: param.name or "")
+def test_every_granian_cli_option_is_exposed(parameter: Parameter) -> None:
+    if parameter.name in _MANAGED_GRANIAN_OPTIONS:
+        return
+    granian_long_options = {
+        opt for opt in (*parameter.opts, *getattr(parameter, "secondary_opts", ())) if opt.startswith("--")
+    }
+    assert granian_long_options, parameter.name
+    assert granian_long_options <= _PLUGIN_LONG_OPTIONS, (
+        parameter.name,
+        sorted(granian_long_options - _PLUGIN_LONG_OPTIONS),
+    )
+
+
 @pytest.mark.parametrize("parameter", run_command.params, ids=lambda param: param.name or "")
 def test_every_native_option_matches_granian_environment_contract(parameter: Parameter) -> None:
     envvars = [parameter.envvar] if isinstance(parameter.envvar, str) else list(parameter.envvar or ())

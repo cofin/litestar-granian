@@ -213,6 +213,9 @@ def _serialized_formatter(formatter: _LogFormatter) -> dict[str, str]:
 
 
 def _resolve_std_stream(name: str) -> Any:
+    if name not in _STD_STREAM_NAMES:
+        message = f"Unsupported stdio stream name: {name!r}"
+        raise ValueError(message)
     return getattr(sys, name)
 
 
