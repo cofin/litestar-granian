@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import atexit
 import base64
+import io
 import json
 import logging
 import logging.config
@@ -16,7 +17,6 @@ from typing import Any, cast
 
 import pytest
 from granian.log import LOGGING_CONFIG
-from litestar.logging import LoggingConfig, StructLoggingConfig
 
 from litestar_granian.logging import build_logging_config, load_serialized_formatter
 
@@ -62,6 +62,17 @@ class MetadataFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         return f"{self.metadata['env']}::{','.join(self.tags)}::{record.levelname}::{record.getMessage()}"
+
+
+class StreamBoundFormatter(logging.Formatter):
+    """Formatter holding an explicit text stream reference."""
+
+    def __init__(self, *, stream: Any) -> None:
+        super().__init__()
+        self.stream = stream
+
+    def format(self, record: logging.LogRecord) -> str:
+        return f"stream::{record.levelname.lower()}::{record.getMessage()}"
 
 
 class AddApplicationFields:
@@ -321,7 +332,7 @@ def test_structlog_formatter_removes_dictconfig_live_state_on_serialization() ->
         logging.getLogger("litestar").handlers.clear()
 
 
-def _run_with_configured_logging_config(logging_config: LoggingConfig) -> dict[str, Any]:
+def _run_with_dict_config(dict_config: dict[str, Any]) -> dict[str, Any]:
     logger = logging.getLogger("litestar")
     root_logger = logging.getLogger()
     previous_handlers = list(logger.handlers)
@@ -332,8 +343,8 @@ def _run_with_configured_logging_config(logging_config: LoggingConfig) -> dict[s
         name: handlers_dict[name] for name in ("console", "queue_listener") if name in handlers_dict
     }
     try:
-        logging_config.configure()
-        granian_config = build_logging_config(logging_config, logger=logger)
+        logging.config.dictConfig(dict_config)
+        granian_config = build_logging_config(None, logger=logger)
         assert granian_config is not None
         return granian_config
     finally:
@@ -343,7 +354,8 @@ def _run_with_configured_logging_config(logging_config: LoggingConfig) -> dict[s
             if listener is not None and id(listener) not in seen_listeners:
                 seen_listeners.add(id(listener))
                 atexit.unregister(listener.stop)
-                listener.stop()
+                if getattr(listener, "_thread", None) is not None:
+                    listener.stop()
         logger.handlers = previous_handlers
         logger.propagate = previous_propagate
         root_logger.handlers = previous_root_handlers
@@ -355,17 +367,31 @@ def _run_with_configured_logging_config(logging_config: LoggingConfig) -> dict[s
 
 
 def test_logging_config_custom_formatter_detaches_converting_containers() -> None:
-    logging_config = LoggingConfig(
-        formatters={
+    dict_config: dict[str, Any] = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {
             "standard": {
                 "()": MetadataFormatter,
                 "metadata": {"env": "prod"},
                 "tags": ["api", "edge"],
             }
-        }
-    )
+        },
+        "handlers": {
+            "console": {
+                "class": "logging.StreamHandler",
+                "formatter": "standard",
+            }
+        },
+        "loggers": {
+            "litestar": {
+                "handlers": ["console"],
+                "propagate": False,
+            }
+        },
+    }
 
-    granian_config = _run_with_configured_logging_config(logging_config)
+    granian_config = _run_with_dict_config(dict_config)
     reconstructed = cast("MetadataFormatter", _configured_formatter(granian_config["formatters"]["generic"]))
 
     assert reconstructed.format(_record()) == "prod::api,edge::WARNING::served request"
@@ -375,16 +401,30 @@ def test_logging_config_custom_formatter_detaches_converting_containers() -> Non
 
 @pytest.mark.skipif(sys.version_info < (3, 12), reason="dictConfig formatter defaults require Python 3.12+")
 def test_logging_config_formatter_with_defaults_detaches_converting_dict() -> None:
-    logging_config = LoggingConfig(
-        formatters={
+    dict_config: dict[str, Any] = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {
             "standard": {
                 "format": "%(env)s::%(levelname)s::%(message)s",
                 "defaults": {"env": "prod"},
             }
-        }
-    )
+        },
+        "handlers": {
+            "console": {
+                "class": "logging.StreamHandler",
+                "formatter": "standard",
+            }
+        },
+        "loggers": {
+            "litestar": {
+                "handlers": ["console"],
+                "propagate": False,
+            }
+        },
+    }
 
-    granian_config = _run_with_configured_logging_config(logging_config)
+    granian_config = _run_with_dict_config(dict_config)
     reconstructed = _configured_formatter(granian_config["formatters"]["generic"])
 
     assert reconstructed.format(_record()) == "prod::WARNING::served request"
@@ -417,9 +457,13 @@ def test_config_fallback_respects_propagate_and_root_fallback() -> None:
 
 
 def test_struct_logging_config_unwraps_standard_lib_logging_config() -> None:
-    pytest.importorskip("structlog")
-    struct_config = StructLoggingConfig(
-        standard_lib_logging_config=LoggingConfig(formatters={"standard": {"()": PrefixFormatter, "prefix": "wrapped"}})
+    struct_config = SimpleNamespace(
+        standard_lib_logging_config=SimpleNamespace(
+            formatters={"standard": {"()": PrefixFormatter, "prefix": "wrapped"}},
+            handlers={"console": {"formatter": "standard"}},
+            loggers={"litestar": {"handlers": ["console"], "propagate": False}},
+            root={"handlers": []},
+        )
     )
     logger = _new_logger()
     logger.propagate = False
@@ -430,6 +474,70 @@ def test_struct_logging_config_unwraps_standard_lib_logging_config() -> None:
     assert _configured_formatter(config["formatters"]["generic"]).format(_record()) == (
         "wrapped::warning::served request"
     )
+
+
+def test_null_and_test_capture_handlers_are_ignored_on_root_logger() -> None:
+    unpicklable = StreamBoundFormatter(stream=io.TextIOWrapper(io.BytesIO(), encoding="utf-8"))
+    null_handler = logging.NullHandler()
+    null_handler.setFormatter(unpicklable)
+
+    pytest_handler_type = type("LogCaptureHandler", (logging.StreamHandler,), {"__module__": "_pytest.logging"})
+    pytest_handler = pytest_handler_type()
+    pytest_handler.setFormatter(unpicklable)
+
+    unittest_handler_type = type("_CapturingHandler", (logging.Handler,), {"__module__": "unittest._log"})
+    unittest_handler = unittest_handler_type()
+    unittest_handler.setFormatter(PrefixFormatter(prefix="unittest"))
+
+    root = logging.RootLogger(logging.INFO)
+    root.handlers = [null_handler, pytest_handler, unittest_handler]
+    logger = _new_logger()
+    logger.parent = root
+    logger.propagate = True
+
+    assert build_logging_config(None, logger=logger) is None
+
+
+def test_real_root_handler_after_ignored_capture_handlers_is_discovered() -> None:
+    pytest_handler_type = type("LogCaptureHandler", (logging.StreamHandler,), {"__module__": "_pytest.logging"})
+    pytest_handler = pytest_handler_type()
+    pytest_handler.setFormatter(StreamBoundFormatter(stream=io.TextIOWrapper(io.BytesIO(), encoding="utf-8")))
+
+    app_handler = logging.StreamHandler()
+    app_handler.setFormatter(PrefixFormatter(prefix="app-root"))
+
+    root = logging.RootLogger(logging.INFO)
+    root.handlers = [pytest_handler, app_handler]
+    logger = _new_logger()
+    logger.parent = root
+    logger.propagate = True
+
+    config = build_logging_config(None, logger=logger)
+
+    assert config is not None
+    assert _configured_formatter(config["formatters"]["generic"]).format(_record()) == (
+        "app-root::warning::served request"
+    )
+
+
+def test_formatter_referencing_std_stream_reconstructs_cleanly() -> None:
+    if not isinstance(sys.__stderr__, io.TextIOWrapper):
+        pytest.skip("requires standard TextIOWrapper stream")
+    logger, _ = _logger_with_handler(StreamBoundFormatter(stream=sys.__stderr__))
+
+    config = build_logging_config(None, logger=logger)
+
+    assert config is not None
+    reconstructed = cast("StreamBoundFormatter", _configured_formatter(config["formatters"]["generic"]))
+    assert reconstructed.stream is sys.__stderr__
+    assert reconstructed.format(_record()) == "stream::warning::served request"
+
+
+def test_formatter_referencing_non_std_text_io_wrapper_fails_actionably() -> None:
+    logger, _ = _logger_with_handler(StreamBoundFormatter(stream=io.TextIOWrapper(io.BytesIO(), encoding="utf-8")))
+
+    with pytest.raises(RuntimeError, match="TextIOWrapper"):
+        build_logging_config(None, logger=logger)
 
 
 def test_load_serialized_formatter_rejects_objects_without_format() -> None:

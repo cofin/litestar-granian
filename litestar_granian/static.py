@@ -55,7 +55,7 @@ def _resolve_static_mounts(
     try:
         provider_config = providers[0].get_static_server_config()
         return _validate_provider_config(provider_config)
-    except Exception as exc:  # ruff: ignore[blind-except]
+    except Exception as exc:  # ruff: ignore[catch-exception-or-base-exception]
         return _fallback(str(exc))
 
 

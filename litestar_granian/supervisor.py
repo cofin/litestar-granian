@@ -15,6 +15,7 @@ from typing import Any
 _CREATE_NEW_PROCESS_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
 _POLL_INTERVAL = 0.1
 _KILL_GRACE_PERIOD = 5.0
+_monotonic = time.monotonic
 
 
 def _map_exit_code(returncode: int) -> int:
@@ -95,7 +96,7 @@ class _GranianSupervisor:
             try:
                 return process.wait(timeout=_POLL_INTERVAL)
             except subprocess.TimeoutExpired:
-                if self.deadline is not None and time.monotonic() >= self.deadline:
+                if self.deadline is not None and _monotonic() >= self.deadline:
                     self._kill_group()
 
     def forward(self, signum: int) -> None:
@@ -127,7 +128,7 @@ class _GranianSupervisor:
 
     def _arm_deadline(self) -> None:
         if self.platform == "win32":
-            self.deadline = time.monotonic() + self.kill_timeout + _KILL_GRACE_PERIOD
+            self.deadline = _monotonic() + self.kill_timeout + _KILL_GRACE_PERIOD
             return
         if self._alarm_installed:
             signal.setitimer(signal.ITIMER_REAL, self.kill_timeout + _KILL_GRACE_PERIOD)

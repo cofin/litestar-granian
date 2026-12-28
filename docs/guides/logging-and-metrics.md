@@ -15,7 +15,7 @@ Discovery is strictly read-only. It does not call Litestar's `configure()`, star
 
 The mode-`0600` generated configuration file remains available for the full supervised process lifetime, including worker reload and respawn, and is removed when the supervisor exits. Its serialized payload contains only the selected formatter's object graph, which can include formatter-owned state such as a `structlog` processor chain. It does not contain Litestar's logging configuration, handlers, queues, listeners, loggers, locks, or levels.
 
-If Litestar has no compatible formatter, Granian keeps its native formatting. If an active formatter is selected but cannot be reconstructed, startup stops with an error that directs you to `--log-config` instead of silently changing output.
+If Litestar has no compatible formatter, Granian keeps its native formatting. Non-emitting handlers (`logging.NullHandler`) and test-runner capture handlers are ignored during discovery. If an active application formatter is selected but cannot be reconstructed, startup stops with an error that directs you to `--log-config` instead of silently changing output.
 
 !!! note
     Automatic matching reproduces the active **formatter**, not the active **handler**. A handler that owns its own presentation — such as `rich.logging.RichHandler` — renders differently in the Granian child because handlers remain process-local by design and only the formatter crosses the process boundary. Use `--log-config` to configure an equivalent handler directly in Granian's process when handler-level presentation matters.

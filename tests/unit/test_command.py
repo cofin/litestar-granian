@@ -15,7 +15,6 @@ import pytest
 from click import Parameter, UsageError
 from granian.constants import HTTPModes, Loops
 from granian.log import LogLevels
-from litestar.logging import LoggingConfig
 
 from litestar_granian import command
 from litestar_granian.cli import _validate_cli_options, run_command
@@ -215,12 +214,21 @@ def test_explicit_multi_mount_static_configuration_is_forwarded(tmp_path: Path) 
     assert "--static-path-expires=0" in argv
 
 
+def _structural_logging_config() -> SimpleNamespace:
+    return SimpleNamespace(
+        formatters={"standard": {"format": "%(levelname)s %(message)s"}},
+        handlers={"console": {"formatter": "standard"}},
+        loggers={"litestar": {"handlers": ["console"], "propagate": False}},
+        root={"handlers": []},
+    )
+
+
 def test_explicit_log_config_wins_completely(tmp_path: Path) -> None:
     config_path = tmp_path / "logging.json"
     config_path.write_text('{"version": 1}')
 
     built = _build_granian_command(
-        _env(GranianPlugin(), LoggingConfig()),
+        _env(GranianPlugin(), _structural_logging_config()),
         _options(log_config=config_path),
     )
 
@@ -230,7 +238,7 @@ def test_explicit_log_config_wins_completely(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_automatic_formatter_matching_generates_mode_600_config() -> None:
-    built = _build_granian_command(_env(GranianPlugin(), LoggingConfig()), _options())
+    built = _build_granian_command(_env(GranianPlugin(), _structural_logging_config()), _options())
     try:
         (config_path,) = built.temporary_files
         payload = json.loads(config_path.read_text())
@@ -367,6 +375,8 @@ def test_v016_help_preserves_litestar_and_deprecated_compatibility_options() -> 
     assert "-U" in option_names
     assert "--unix-domain-socket" in option_names
     assert "--uds" in option_names
+    assert "-q" in option_names
+    assert "--quiet-console" in option_names
 
 
 def test_litestar_reload_filters_use_compatibility_runner() -> None:
@@ -463,6 +473,7 @@ _EXPECTED_GRANIAN_ENV = {
 _NON_GRANIAN_OPTIONS = {
     "debug",
     "pdb",
+    "quiet_console",
     "create_self_signed_cert",
     "fd",
     "reload_include",

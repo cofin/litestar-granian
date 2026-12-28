@@ -19,12 +19,12 @@ _APP = """
 from __future__ import annotations
 
 import logging
+import logging.config
 import os
 from typing import Any
 
 import structlog
 from litestar import Litestar, get
-from litestar.logging import LoggingConfig, StructLoggingConfig
 
 from litestar_granian import GranianPlugin
 
@@ -47,11 +47,13 @@ class AddApplicationFields:
         return event_dict
 
 
-def make_logging_config() -> LoggingConfig | StructLoggingConfig:
+def configure_logging() -> None:
     if os.environ.get("CUSTOM_STRUCTURED"):
-        return StructLoggingConfig(
-            standard_lib_logging_config=LoggingConfig(
-                formatters={
+        logging.config.dictConfig(
+            {
+                "version": 1,
+                "disable_existing_loggers": False,
+                "formatters": {
                     "custom": {
                         "()": "structlog.stdlib.ProcessorFormatter",
                         "processors": [
@@ -61,14 +63,19 @@ def make_logging_config() -> LoggingConfig | StructLoggingConfig:
                         ],
                     }
                 },
-                handlers={"custom_console": {"class": "logging.StreamHandler", "formatter": "custom"}},
-                loggers={"litestar": {"level": "INFO", "handlers": ["custom_console"], "propagate": False}},
-            )
+                "handlers": {"custom_console": {"class": "logging.StreamHandler", "formatter": "custom"}},
+                "loggers": {"litestar": {"level": "INFO", "handlers": ["custom_console"], "propagate": False}},
+            }
         )
-    return LoggingConfig(
-        formatters={"custom": {"()": PrefixFormatter, "prefix": "application-shape"}},
-        handlers={"custom_console": {"class": "logging.StreamHandler", "formatter": "custom"}},
-        loggers={"litestar": {"level": "INFO", "handlers": ["custom_console"], "propagate": False}},
+        return
+    logging.config.dictConfig(
+        {
+            "version": 1,
+            "disable_existing_loggers": False,
+            "formatters": {"custom": {"()": PrefixFormatter, "prefix": "application-shape"}},
+            "handlers": {"custom_console": {"class": "logging.StreamHandler", "formatter": "custom"}},
+            "loggers": {"litestar": {"level": "INFO", "handlers": ["custom_console"], "propagate": False}},
+        }
     )
 
 
@@ -80,8 +87,8 @@ async def health() -> dict[str, str]:
 app = Litestar(
     route_handlers=[health],
     plugins=[GranianPlugin()],
-    logging_config=make_logging_config(),
 )
+configure_logging()
 """
 
 

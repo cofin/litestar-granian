@@ -363,7 +363,7 @@ def test_windows_expired_deadline_kills_process_group(monkeypatch: pytest.Monkey
     monotonic = MagicMock(side_effect=[10.0, 21.0])
     monkeypatch.setattr(subprocess, "Popen", popen)
     monkeypatch.setattr(subprocess, "run", taskkill)
-    monkeypatch.setattr("litestar_granian.supervisor.time.monotonic", monotonic)
+    monkeypatch.setattr("litestar_granian.supervisor._monotonic", monotonic)
     monkeypatch.setattr(
         "litestar_granian.supervisor.shutil.which",
         MagicMock(return_value=r"C:\Windows\System32\taskkill.exe"),
@@ -495,7 +495,7 @@ def test_windows_wait_for_descendants_to_exit_handles_recycled_pids(
         MagicMock(return_value=r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
     )
     monkeypatch.setattr(runtime_helpers.subprocess, "check_output", check_output)
-    monkeypatch.setattr(runtime_helpers.time, "sleep", MagicMock())
+    monkeypatch.setattr(runtime_helpers, "_sleep", MagicMock())
 
     pids = runtime_helpers.descendants(2112)
     runtime_helpers.wait_for_descendants_to_exit(pids, parent_pid=2112)
@@ -521,8 +521,8 @@ def test_windows_wait_for_descendants_to_exit_reports_surviving_descendant(
         "check_output",
         MagicMock(return_value=snapshot_csv),
     )
-    monkeypatch.setattr(runtime_helpers.time, "monotonic", MagicMock(side_effect=[10.0, 16.0]))
-    monkeypatch.setattr(runtime_helpers.time, "sleep", MagicMock())
+    monkeypatch.setattr(runtime_helpers, "_monotonic", MagicMock(side_effect=[10.0, 16.0]))
+    monkeypatch.setattr(runtime_helpers, "_sleep", MagicMock())
 
     pids = runtime_helpers.descendants(2112)
     with pytest.raises(AssertionError, match=r"Granian descendants did not exit: \[4472\]"):

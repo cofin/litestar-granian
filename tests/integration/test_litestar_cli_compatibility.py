@@ -108,3 +108,77 @@ def test_app_dir_serves_requests_through_supervised_granian(tmp_path: Path) -> N
         assert b'"hello":"app-dir"' in response
     finally:
         terminate_process_group(process)
+
+
+def test_app_scoped_dependency_lifespan_runs_under_supervised_granian(tmp_path: Path) -> None:
+    import litestar.di as litestar_di
+
+    if not hasattr(litestar_di, "Provider"):
+        pytest.skip("app dependency scope requires Litestar 3+")
+
+    marker = tmp_path / "di_scope.txt"
+    app_dir = tmp_path / "di_app_src"
+    app_dir.mkdir()
+    (app_dir / "di_demo.py").write_text(
+        "from __future__ import annotations\n"
+        "import os\n"
+        "from collections.abc import AsyncGenerator\n"
+        "from pathlib import Path\n"
+        "from typing import Annotated\n"
+        "from litestar import Litestar, get\n"
+        "from litestar.di import Dependency, Provider\n"
+        "from litestar_granian import GranianPlugin\n"
+        "marker = Path(os.environ['DI_SCOPE_MARKER'])\n"
+        "async def provide_token() -> AsyncGenerator[str, None]:\n"
+        "    with marker.open('a', encoding='utf-8') as stream:\n"
+        "        stream.write('app-di-start\\n')\n"
+        "    try:\n"
+        "        yield 'scoped-ok'\n"
+        "    finally:\n"
+        "        with marker.open('a', encoding='utf-8') as stream:\n"
+        "            stream.write('app-di-stop\\n')\n"
+        "@get('/')\n"
+        "async def hello(token: Annotated[str, Dependency()]) -> dict[str, str]:\n"
+        "    return {'token': token}\n"
+        "app = Litestar(\n"
+        "    route_handlers=[hello],\n"
+        "    dependencies={'token': Provider(provide_token, key='token', scope='app')},\n"
+        "    plugins=[GranianPlugin()],\n"
+        ")\n",
+        encoding="utf-8",
+    )
+    port = free_port()
+    env = os.environ.copy()
+    env["DI_SCOPE_MARKER"] = str(marker)
+    process = start_process(
+        [
+            sys.executable,
+            "-m",
+            "litestar",
+            "--app-dir",
+            str(app_dir),
+            "--app",
+            "di_demo:app",
+            "run",
+            "--port",
+            str(port),
+            "--granian-no-log",
+            "--workers-kill-timeout",
+            "1",
+        ],
+        cwd=tmp_path,
+        env=env,
+    )
+    try:
+        response = _request_when_ready(process, port)
+        assert response.startswith(b"HTTP/1.1 200 OK")
+        assert b'"token":"scoped-ok"' in response
+        if sys.platform == "win32":
+            process.send_signal(signal.CTRL_BREAK_EVENT)
+        else:
+            os.kill(process.pid, signal.SIGINT)
+        process.wait(timeout=12)
+        lines = marker.read_text(encoding="utf-8").splitlines()
+        assert lines == ["app-di-start", "app-di-stop"]
+    finally:
+        terminate_process_group(process)

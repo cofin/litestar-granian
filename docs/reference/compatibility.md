@@ -2,7 +2,7 @@
 
 ## Package Requirements
 
-`litestar-granian` requires Python `>= 3.11`, Litestar `>= 2.19.0`, and Granian `>= 2.8.5`. Its public runtime API exports:
+`litestar-granian` requires Python `>= 3.11`, Litestar `>= 2.25.0` (including Litestar 3.0), and Granian `>= 2.8.5`. Its public runtime API exports:
 
 - [`litestar_granian.GranianPlugin`](plugin.md#litestar_granian.GranianPlugin)
 - [`litestar_granian.__project__`](plugin.md#litestar_granian.__project__)
@@ -27,6 +27,6 @@ Shared settings accept both environment variable namespaces. An explicit command
 
 The generated [CLI Reference](cli.md) lists the accepted environment variables alongside each option.
 
-## Optional Event Loops
+## Optional Extras
 
-The base package installs no optional event loop. The `rloop`, `uvloop`, and `winloop` extras install the matching Granian integration. Install only the loop being validated and pass its explicit `--loop` value when testing it. `--loop auto` remains the default.
+The base package installs `rich` and `rich-click` so `litestar run` works on both Litestar 2.25+ and Litestar 3.0 without pulling in `uvicorn` or optional event loops. The `cli` extra installs `litestar[cli]` when full Litestar CLI extras are needed, and the `rloop`, `uvloop`, and `winloop` extras install the matching Granian event-loop integration. Install only the loop being validated and pass its explicit `--loop` value when testing it. `--loop auto` remains the default.

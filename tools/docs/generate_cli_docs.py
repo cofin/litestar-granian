@@ -4,6 +4,7 @@ import argparse
 import importlib
 import re
 import sys
+from collections.abc import Sequence
 from enum import Enum
 from pathlib import Path
 from typing import cast
@@ -121,6 +122,7 @@ _OPTION_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "reload_ignore_worker_failure",
             "debug",
             "pdb",
+            "quiet_console",
             "in_subprocess",
             "use_litestar_logger",
         ),
@@ -283,7 +285,7 @@ def _format_option_flags(opt: click.Option) -> str:
     return " ".join(f"`{flag}`" for flag in all_flags)
 
 
-def _format_envvars(envvar: str | list[str] | tuple[str, ...] | None) -> str:
+def _format_envvars(envvar: str | Sequence[str] | None) -> str:
     """Format environment variable names without placing punctuation adjacent to code spans.
 
     Args:

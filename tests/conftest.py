@@ -55,7 +55,8 @@ def anyio_backend() -> str:
 
 @pytest.fixture(autouse=True)
 def reset_litestar_app_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("LITESTAR_APP", raising=False)
+    for name in ("LITESTAR_APP", "LITESTAR_FORCE_DEBUG", "LITESTAR_FORCE_PDB", "LITESTAR_QUIET_CONSOLE"):
+        monkeypatch.delenv(name, raising=False)
 
 
 class CreateAppFileFixture(Protocol):
