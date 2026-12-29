@@ -1,4 +1,4 @@
-"""Generate pure-Markdown CLI reference documentation from litestar_granian.cli."""
+"""Generate reStructuredText CLI reference documentation from litestar_granian.cli."""
 
 import argparse
 import importlib
@@ -13,7 +13,7 @@ import click
 
 __all__ = ("DEFAULT_OUTPUT_PATH", "main", "render_cli_reference")
 
-DEFAULT_OUTPUT_PATH = Path("docs/reference/cli.md")
+DEFAULT_OUTPUT_PATH = Path("docs/reference/cli.rst")
 
 _RICH_TAG_PATTERN = re.compile(
     r"\[/?(?:dim|bold|italic|underline|cyan|green|yellow|red|blue|magenta|white)(?:\s+[a-z]+)?\]"
@@ -131,35 +131,47 @@ _OPTION_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 
 
 def render_cli_reference(command: click.Command | None = None) -> str:
-    """Render the complete docs/reference/cli.md Markdown document from the Click command.
+    """Render the complete docs/reference/cli.rst document from the Click command.
 
     Args:
         command: Optional Click command to introspect. Defaults to ``litestar_granian.cli.run_command``.
 
     Returns:
-        Complete Markdown string for ``docs/reference/cli.md``.
+        Complete reStructuredText string for ``docs/reference/cli.rst``.
     """
     target_cmd = command if command is not None else _load_default_run_command()
     lines: list[str] = [
-        "# CLI Reference",
+        "CLI Reference",
+        "=============",
         "",
-        "```python",
-        "from litestar_granian.cli import run_command",
-        "```",
+        ".. code-block:: python",
         "",
-        "When [`GranianPlugin`](plugin.md) is registered on a Litestar application, it replaces the standard `litestar run` command with the Granian-backed implementation below. See the [Configuration & Runtime Guide](../guides/configuration.md) for usage examples.",
+        "   from litestar_granian.cli import run_command",
         "",
-        "## Synopsis",
+        "When :class:`~litestar_granian.GranianPlugin` is registered on a Litestar",
+        "application, it replaces the standard ``litestar run`` command with the",
+        "Granian-backed implementation below. See :doc:`../guides/configuration` for",
+        "usage examples.",
         "",
-        "```bash",
-        "litestar [--app MODULE:APP] run [OPTIONS]",
-        "```",
+        ".. program:: litestar run",
+        "",
+        "Synopsis",
+        "--------",
+        "",
+        ".. code-block:: bash",
+        "",
+        "   litestar [--app MODULE:APP] run [OPTIONS]",
         "",
     ]
 
     summary = _clean_text(target_cmd.help or "")
     if summary:
-        lines.extend([summary, ""])
+        lines.extend([
+            f"{summary}. Explicit CLI flags take precedence over ``LITESTAR_*``",
+            "environment variables, which take precedence over ``GRANIAN_*`` environment",
+            "variables.",
+            "",
+        ])
 
     options = [p for p in target_cmd.params if isinstance(p, click.Option) and p.name != "help"]
     option_map = {opt.name: opt for opt in options if opt.name is not None}
@@ -173,21 +185,20 @@ def render_cli_reference(command: click.Command | None = None) -> str:
                 rendered.add(name)
         if not group_opts:
             continue
-        lines.extend([f"## {group_title}", "", group_desc, ""])
-        lines.extend(_render_options_table(group_opts))
-        lines.append("")
+        lines.extend([group_title, "-" * len(group_title), "", group_desc, ""])
+        lines.extend(_render_options_directives(group_opts))
 
     remaining = [opt for opt in options if opt.name not in rendered]
     if remaining:
-        lines.extend(["## Additional Options", ""])
-        lines.extend(_render_options_table(remaining))
-        lines.append("")
+        heading = "Additional Options"
+        lines.extend([heading, "-" * len(heading), ""])
+        lines.extend(_render_options_directives(remaining))
 
     return "\n".join(lines).rstrip() + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point for generating or verifying docs/reference/cli.md.
+    """CLI entry point for generating or verifying docs/reference/cli.rst.
 
     Args:
         argv: Optional command-line arguments.
@@ -195,12 +206,12 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         Process exit code (0 on success, 1 when stale or missing under ``--check``).
     """
-    parser = argparse.ArgumentParser(description="Generate or check docs/reference/cli.md.")
+    parser = argparse.ArgumentParser(description="Generate or check docs/reference/cli.rst.")
     parser.add_argument(
         "--output",
         type=Path,
         default=DEFAULT_OUTPUT_PATH,
-        help="Target Markdown path (default: docs/reference/cli.md).",
+        help="Target reStructuredText path (default: docs/reference/cli.rst).",
     )
     parser.add_argument(
         "--check",
@@ -241,52 +252,72 @@ def _load_default_run_command() -> click.Command:
     return cast("click.Command", cli_mod.run_command)
 
 
-def _render_options_table(options: list[click.Option]) -> list[str]:
-    """Render a Markdown table for Click options.
+def _render_options_directives(options: list[click.Option]) -> list[str]:
+    """Render native Sphinx ``.. option::`` directives for a group of Click options.
 
     Args:
         options: Click options to format.
 
     Returns:
-        Markdown table lines.
+        reStructuredText directive lines.
     """
-    rows: list[str] = ["| Option | Type | Default | Description |", "| --- | --- | --- | --- |"]
+    lines: list[str] = []
     for opt in options:
-        flags = _format_option_flags(opt)
-        type_name = "`flag`" if opt.is_flag else f"`{_format_param_type(opt)}`"
-        default = _format_default(opt)
+        signature = _format_option_signature(opt)
+        lines.extend([f".. option:: {signature}", ""])
+
         description = _clean_single_line(opt.help or "")
         if opt.required:
             description = f"**Required.** {description}".strip()
+        if description:
+            lines.extend([f"   {description}", ""])
+
+        meta_parts: list[str] = []
+        type_label = "flag" if opt.is_flag else _format_param_type(opt)
+        meta_parts.append(f"*Type:* ``{type_label}``")
+
+        if isinstance(opt.type, click.Choice):
+            choices = ", ".join(f"``{choice}``" for choice in opt.type.choices)
+            meta_parts.append(f"*Choices:* {choices}")
+
+        default = _format_default(opt)
+        if default is not None:
+            meta_parts.append(f"*Default:* ``{default}``")
+
         env_text = _format_envvars(opt.envvar)
         if env_text:
-            if description and not description.endswith("."):
-                description = f"{description}."
-            description = f"{description} {env_text}".strip()
-        rows.append(f"| {flags} | {type_name} | {default} | {description} |")
-    return rows
+            meta_parts.append(f"*Env:* {env_text}")
+
+        lines.extend([
+            "   .. rst-class:: granian-option-meta",
+            "",
+            f"   {' | '.join(meta_parts)}",
+            "",
+        ])
+    return lines
 
 
-def _format_option_flags(opt: click.Option) -> str:
-    """Format primary and secondary option flags without adjacent trailing punctuation.
+def _format_option_signature(opt: click.Option) -> str:
+    """Format Click flags into valid comma-separated Sphinx ``.. option::`` syntax.
 
     Args:
         opt: Click option instance.
 
     Returns:
-        Formatted Markdown code spans for the option flags.
+        Comma-separated option signature string.
     """
-    if opt.secondary_opts and len(opt.opts) == 1 and len(opt.secondary_opts) == 1:
-        primary = opt.opts[0]
-        secondary = opt.secondary_opts[0]
-        if primary.startswith("--") and secondary.startswith("--"):
-            return f"`{primary}/{secondary}`"
-    all_flags = [*opt.opts, *opt.secondary_opts]
-    return " ".join(f"`{flag}`" for flag in all_flags)
+    metavar: str | None = None
+    if not opt.is_flag and not opt.count:
+        raw_meta = opt.metavar or (opt.name or "value").replace("_", "-")
+        metavar = raw_meta.strip("<[{(>$]})").lower()
+
+    entries: list[str] = [f"{flag} <{metavar}>" if metavar else flag for flag in opt.opts]
+    entries.extend(opt.secondary_opts)
+    return ", ".join(entries)
 
 
 def _format_envvars(envvar: str | Sequence[str] | None) -> str:
-    """Format environment variable names without placing punctuation adjacent to code spans.
+    """Format environment variable names in precedence order.
 
     Args:
         envvar: Configured Click envvar string or sequence.
@@ -299,8 +330,7 @@ def _format_envvars(envvar: str | Sequence[str] | None) -> str:
     names = [envvar] if isinstance(envvar, str) else [str(item) for item in envvar if item]
     if not names:
         return ""
-    formatted = " or ".join(f"`{name}`" for name in names)
-    return f"Env: {formatted}"
+    return " or ".join(f"``{name}``" for name in names)
 
 
 def _format_param_type(param: click.Parameter) -> str:
@@ -313,40 +343,37 @@ def _format_param_type(param: click.Parameter) -> str:
         Normalized parameter type label.
     """
     if isinstance(param.type, click.Choice):
-        choices = " | ".join(str(c) for c in param.type.choices)
-        return f"choice({choices})"
+        return "choice"
     type_name = getattr(param.type, "name", None) or type(param.type).__name__
     return str(type_name).lower()
 
 
-def _format_default(opt: click.Option) -> str:
+def _format_default(opt: click.Option) -> str | None:
     """Format a Click option default while filtering Click 8.3+ Sentinel.UNSET objects.
 
     Args:
         opt: Click option instance.
 
     Returns:
-        Markdown cell string for the option default.
+        Plain default value string, or ``None`` when unset.
     """
     show_default: object = opt.show_default
     if isinstance(show_default, str) and show_default:
-        return f"`{show_default}`"
+        return show_default
     default: object = opt.default
     if isinstance(default, Enum):
         default = default.value
     if default is None or default == ():
-        return "`False`" if opt.is_flag else "-"
+        return "False" if opt.is_flag else None
     type_name = type(default).__name__
     repr_text = repr(default)
     if "Sentinel" in type_name or "UNSET" in repr_text:
-        return "`False`" if opt.is_flag else "-"
-    if isinstance(default, bool):
-        return f"`{default}`"
-    if isinstance(default, (int, float)):
-        return f"`{default}`"
+        return "False" if opt.is_flag else None
+    if isinstance(default, (bool, int, float)):
+        return str(default)
     if isinstance(default, str):
-        return f'`"{default}"`' if default else '`""`'
-    return "-"
+        return f'"{default}"' if default else '""'
+    return None
 
 
 def _clean_text(text: str) -> str:
@@ -366,17 +393,15 @@ def _clean_text(text: str) -> str:
 
 
 def _clean_single_line(text: str) -> str:
-    """Strip Rich console tags and collapse newlines/pipes for Markdown table cells.
+    """Strip Rich console tags and collapse newlines into a single line.
 
     Args:
         text: Raw help text.
 
     Returns:
-        Escaped single-line Markdown table cell content.
+        Single-line description text.
     """
-    cleaned = _clean_text(text)
-    single_line = " ".join(cleaned.split())
-    return single_line.replace("|", "\\|")
+    return " ".join(_clean_text(text).split())
 
 
 if __name__ == "__main__":

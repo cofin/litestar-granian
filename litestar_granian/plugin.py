@@ -11,6 +11,7 @@ if TYPE_CHECKING:
         from click import Group
 
 StaticMode = Literal["off", "auto"]
+"""Supported native static-file discovery modes."""
 _VALID_STATIC_MODES: frozenset[str] = frozenset({"off", "auto"})
 
 

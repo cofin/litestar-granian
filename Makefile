@@ -46,7 +46,7 @@ install: destroy clean                              ## Install the project, depe
 	@echo "${INFO} Starting fresh installation..."
 	@uv python pin 3.12 >/dev/null 2>&1
 	@uv venv >/dev/null 2>&1
-	@uv sync
+	@uv sync --group doc
 	@echo "${OK} Installation complete! 🎉"
 
 .PHONY: destroy
@@ -239,29 +239,35 @@ check-all: lint test-all coverage                  ## Run all checks (lint, test
 # =============================================================================
 
 .PHONY: docs-clean
-docs-clean:                                        ## Remove built documentation and Zensical cache
+docs-clean:                                        ## Remove built documentation and cache artifacts
 	@echo "${INFO} Cleaning documentation build assets... 🧹"
-	@rm -rf site .cache docs/_build
+	@rm -rf docs/_build site .cache
 	@echo "${OK} Documentation assets cleaned"
 
 .PHONY: docs
-docs: docs-clean                                   ## Build and verify Zensical documentation
-	@echo "${INFO} Building documentation (Zensical)... 📝"
+docs: docs-clean                                   ## Build and verify Sphinx documentation
+	@echo "${INFO} Building documentation (Sphinx)... 📝"
 	@uv run --no-sync python -m tools.docs.scan_public_docstrings --check-leaks --check-overloads --check-typeddicts litestar_granian
 	@uv run --no-sync python -m tools.docs.generate_cli_docs --check
-	@uv run --no-sync zensical build --clean
-	@uv run --no-sync python -m tools.docs.postbuild --site-dir site --docs-dir docs --zensical-config zensical.toml
-	@uv run --no-sync python -m tools.docs.verify_docs_artifacts --site-dir site
-	@echo "${OK} Documentation built and verified in site/"
+	@uv run --no-sync sphinx-build -b html -W --keep-going docs docs/_build/html
+	@uv run --no-sync python -m tools.docs.postbuild --site-dir docs/_build/html --assets-dir docs/assets
+	@uv run --no-sync python -m tools.docs.verify_docs_artifacts --site-dir docs/_build/html --docs-dir docs
+	@echo "${OK} Documentation built and verified in docs/_build/html/"
 
 .PHONY: docs-serve
 docs-serve: docs                                   ## Build and serve documentation locally
 	@echo "${INFO} Starting documentation server... 📚"
-	@uv run --no-sync zensical serve --dev-addr 127.0.0.1:8000
+	@uv run --no-sync sphinx-autobuild docs docs/_build/html --port 8000 --watch litestar_granian
+
+.PHONY: docs-linkcheck
+docs-linkcheck:                                    ## Validate documentation links with Sphinx linkcheck
+	@echo "${INFO} Checking documentation links... 📚"
+	@uv run --no-sync sphinx-build -b linkcheck -W --keep-going docs docs/_build/linkcheck
+	@echo "${OK} Documentation linkcheck complete"
 
 .PHONY: docs-check
-docs-check: docs                                   ## Build docs and verify live zensical serve HTTP 200
-	@echo "${INFO} Verifying zensical serve..."
+docs-check: docs                                   ## Build docs and verify local HTTP 200 responses
+	@echo "${INFO} Verifying served Sphinx documentation..."
 	@set -euo pipefail; \
 	server_log="$$(mktemp)"; \
 	server_pid=""; \
@@ -273,10 +279,12 @@ docs-check: docs                                   ## Build docs and verify live
 		rm -f "$$server_log"; \
 	}; \
 	trap cleanup EXIT INT TERM; \
-	uv run --no-sync zensical serve --dev-addr 127.0.0.1:8000 >"$$server_log" 2>&1 & \
+	uv run --no-sync python -m http.server --directory docs/_build/html --bind 127.0.0.1 8000 >"$$server_log" 2>&1 & \
 	server_pid="$$!"; \
 	for _ in $$(seq 1 50); do \
-		if curl --silent --show-error --fail http://127.0.0.1:8000/ >/dev/null 2>&1 || curl --silent --show-error --fail http://127.0.0.1:8000/litestar-granian/ >/dev/null 2>&1; then \
+		if curl --silent --show-error --fail http://127.0.0.1:8000/ >/dev/null 2>&1 \
+			&& curl --silent --show-error --fail http://127.0.0.1:8000/reference/plugin.html >/dev/null 2>&1 \
+			&& curl --silent --show-error --fail http://127.0.0.1:8000/getting-started/quickstart/ >/dev/null 2>&1; then \
 			echo "${OK} Docs server responded with HTTP 200"; \
 			exit 0; \
 		fi; \
