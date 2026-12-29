@@ -10,7 +10,9 @@ import shlex
 import shutil
 import subprocess
 import tomllib
+from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import pytest
 from click.testing import CliRunner
@@ -98,11 +100,73 @@ def _run_offline_sphinx(src_dir: Path, out_dir: Path, doctree_dir: Path) -> None
     )
 
 
-def test_rendered_sphinx_build_when_installed(tmp_path: Path) -> None:
-    """Run an offline Sphinx build and verify generated outputs when sphinx-build is installed."""
-    out_dir = tmp_path / "html"
-    doctree_dir = tmp_path / "doctrees"
+@pytest.fixture(scope="module")
+def built_docs_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Build the Sphinx HTML site once offline for documentation assertions."""
+    root = tmp_path_factory.mktemp("sphinx_docs")
+    out_dir = root / "html"
+    doctree_dir = root / "doctrees"
     _run_offline_sphinx(_DOCS, out_dir, doctree_dir)
+    return out_dir
+
+
+class _LinkAndAnchorParser(HTMLParser):
+    """Collect element IDs, named anchors, and href targets from an HTML page."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.anchors: set[str] = set()
+        self.hrefs: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for key, value in attrs:
+            if not value:
+                continue
+            if key == "id" or (tag == "a" and key == "name"):
+                self.anchors.add(value)
+            elif key == "href" and tag in {"a", "area"}:
+                self.hrefs.append(value)
+
+
+def _find_broken_section_links(site_dir: Path) -> list[str]:
+    excluded = {"_modules", "_static", "_sources"}
+    page_anchors: dict[Path, set[str]] = {}
+    page_hrefs: dict[Path, list[str]] = {}
+    for html_file in sorted(site_dir.rglob("*.html")):
+        rel_parts = html_file.relative_to(site_dir).parts
+        if rel_parts and rel_parts[0] in excluded:
+            continue
+        parser = _LinkAndAnchorParser()
+        parser.feed(html_file.read_text(encoding="utf-8"))
+        resolved = html_file.resolve()
+        page_anchors[resolved] = parser.anchors
+        page_hrefs[resolved] = parser.hrefs
+
+    broken: list[str] = []
+    for source_file, hrefs in page_hrefs.items():
+        source_rel = source_file.relative_to(site_dir.resolve()).as_posix()
+        for href in hrefs:
+            parsed = urlsplit(href)
+            if parsed.scheme or parsed.netloc or not parsed.fragment:
+                continue
+            fragment = unquote(parsed.fragment)
+            if parsed.path:
+                target = (source_file.parent / unquote(parsed.path)).resolve()
+                if target.is_dir():
+                    target /= "index.html"
+            else:
+                target = source_file
+            anchors = page_anchors.get(target)
+            if anchors is None:
+                broken.append(f"{source_rel} -> {href} (missing page)")
+            elif fragment not in anchors:
+                broken.append(f"{source_rel} -> {href} (missing anchor #{fragment})")
+    return broken
+
+
+def test_rendered_sphinx_build_when_installed(built_docs_dir: Path) -> None:
+    """Verify generated outputs from the offline Sphinx build."""
+    out_dir = built_docs_dir
 
     rendered = (out_dir / "reference" / "plugin.html").read_text(encoding="utf-8")
     assert "GranianPlugin" in rendered
@@ -131,6 +195,11 @@ def test_rendered_sphinx_build_when_installed(tmp_path: Path) -> None:
     assert "## Reference" in llms_text
     assert "GranianPlugin" in llms_full_text
     assert "--workers" in llms_full_text
+
+
+def test_section_links_resolve(built_docs_dir: Path) -> None:
+    """Verify every internal HTML link with a fragment resolves to an existing page and anchor."""
+    assert _find_broken_section_links(built_docs_dir) == []
 
 
 def test_llms_txt_updates_automatically_on_incremental_builds(tmp_path: Path) -> None:
