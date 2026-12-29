@@ -29,6 +29,7 @@ Fixed
 ~~~~~
 
 - Omitted ``--workers-kill-timeout`` from Granian child arguments on free-threaded Python builds where Granian raises ``ConfigurationError``, while preserving the parent supervisor hard-shutdown deadline (`#99 <https://github.com/cofin/litestar-granian/pull/99>`_).
+- Removed unsupported ``GRANIAN_*`` environment variables (and ``GRANIAN_WORKERS_KILL_TIMEOUT`` on free-threaded Python) from the Granian child environment so stale variables do not fail startup (`#103 <https://github.com/cofin/litestar-granian/pull/103>`_).
 
 0.18.1
 ------
