@@ -90,14 +90,18 @@ jobs:
       - name: Run slotscheck
         run: uv run slotscheck litestar_granian
 
-  test-linux:
-    runs-on: ubuntu-latest
+  test:
+    runs-on: ${{ matrix.os }}
     env:
       UV_PYTHON: ${{ matrix.python-version }}
     strategy:
       fail-fast: false
       matrix:
+        os: ["ubuntu-latest", "windows-latest", "macos-latest"]
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"]
+        exclude:
+          - os: windows-latest
+            python-version: "3.11"
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -120,66 +124,7 @@ jobs:
       - name: Test
         run: uv run pytest tests
 
-  test-windows:
-    runs-on: windows-latest
-    env:
-      UV_PYTHON: ${{ matrix.python-version }}
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"]
-    timeout-minutes: 30
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-
-      - name: Set up Python
-        run: uv python install ${{ matrix.python-version }}
-
-      - name: Install dependencies
-        run: uv sync --locked
-
-      - name: Verify base install has no optional loop
-        run: uv run python tools/check_base_install.py
-
-      - name: Test
-        run: uv run pytest tests
-  test-osx:
-    runs-on: macos-latest
-    env:
-      UV_PYTHON: ${{ matrix.python-version }}
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14", "3.14t", "3.15", "3.15t"]
-    timeout-minutes: 30
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-
-      - name: Set up Python
-        run: uv python install ${{ matrix.python-version }}
-
-      - name: Install dependencies
-        run: uv sync --locked
-
-      - name: Verify base install has no optional loop
-        run: uv run python tools/check_base_install.py
-
-      - name: Test
-        run: uv run pytest tests
-
-  test-event-loops-unix:
+  test-event-loops:
     runs-on: ${{ matrix.os }}
     env:
       UV_PYTHON: ${{ matrix.python-version }}
@@ -211,39 +156,10 @@ jobs:
           - {os: macos-latest, python-version: "3.15t", loop: uvloop, sync-args: "--extra uvloop"}
           - {os: macos-latest, python-version: "3.15", loop: zuvloop, sync-args: "--extra zuvloop"}
           - {os: macos-latest, python-version: "3.15t", loop: zuvloop, sync-args: "--extra zuvloop"}
-    timeout-minutes: 15
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-
-      - name: Set up Python
-        run: uv python install ${{ matrix.python-version }}
-
-      - name: Install isolated loop dependencies
-        run: uv sync --locked ${{ matrix.sync-args }}
-
-      - name: Test explicit event loop
-        run: uv run pytest tests/integration/test_event_loops.py
-        env:
-          LITESTAR_GRANIAN_TEST_LOOP: ${{ matrix.loop }}
-
-  test-event-loops-windows:
-    runs-on: windows-latest
-    env:
-      UV_PYTHON: ${{ matrix.python-version }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {python-version: "3.14", loop: winloop, sync-args: "--extra winloop"}
-          - {python-version: "3.14t", loop: winloop, sync-args: "--extra winloop"}
-          - {python-version: "3.14", loop: zuvloop, sync-args: "--extra zuvloop"}
-          - {python-version: "3.14t", loop: zuvloop, sync-args: "--extra zuvloop"}
+          - {os: windows-latest, python-version: "3.14", loop: winloop, sync-args: "--extra winloop"}
+          - {os: windows-latest, python-version: "3.14t", loop: winloop, sync-args: "--extra winloop"}
+          - {os: windows-latest, python-version: "3.14", loop: zuvloop, sync-args: "--extra zuvloop"}
+          - {os: windows-latest, python-version: "3.14t", loop: zuvloop, sync-args: "--extra zuvloop"}
     timeout-minutes: 15
     steps:
       - name: Check out repository
