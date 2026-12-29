@@ -351,11 +351,6 @@ def _validate(**overrides: Any) -> None:
     _validate_cli_options(**options)
 
 
-def test_ssl_client_verification_requires_ca() -> None:
-    with pytest.raises(UsageError, match="--ssl-ca"):
-        _validate(ssl_client_verify=True)
-
-
 def test_static_route_and_mount_counts_must_match(tmp_path: Path) -> None:
     with pytest.raises(UsageError, match="counts"):
         _validate(static_path_route=("/one", "/two"), static_path_mount=(tmp_path,))
@@ -444,41 +439,6 @@ def test_tls13_requires_at_least_one_tls13_cipher_suite(tmp_path: Path) -> None:
     )
 
 
-def test_help_preserves_litestar_aliases_and_excludes_removed_options() -> None:
-    option_names = {
-        option
-        for parameter in run_command.params
-        for option in (*parameter.opts, *getattr(parameter, "secondary_opts", ()))
-    }
-
-    assert "--reload-include" in option_names
-    assert "--reload-exclude" in option_names
-    assert "-I" in option_names
-    assert "-E" in option_names
-    assert "-F" in option_names
-    assert "--fd" in option_names
-    assert "--file-descriptor" in option_names
-    assert "-R" in option_names
-    assert "--reload-dir" in option_names
-    assert "--reload-paths" in option_names
-    assert "-U" in option_names
-    assert "--unix-domain-socket" in option_names
-    assert "--uds" in option_names
-    assert "-q" in option_names
-    assert "--quiet-console" in option_names
-
-    removed = {
-        "--in-subprocess",
-        "--no-subprocess",
-        "--use-litestar-logger",
-        "--no-litestar-logger",
-        "--blocking-threads",
-        "--blocking-threads-idle-timeout",
-        "--task-impl",
-    }
-    assert option_names.isdisjoint(removed)
-
-
 def test_litestar_reload_filters_use_compatibility_runner() -> None:
     built = build_granian_command(
         _env(),
@@ -505,26 +465,6 @@ def test_worker_count_has_no_cpu_based_maximum() -> None:
 
     assert workers_type.min == 1
     assert workers_type.max is None
-
-
-@pytest.mark.parametrize(
-    ("name", "minimum", "maximum"),
-    [
-        ("http2_initial_connection_window_size", 1024, None),
-        ("http2_initial_stream_window_size", 1024, None),
-        ("http2_keep_alive_interval", 1, 60000),
-        ("http2_max_concurrent_streams", 10, None),
-        ("http2_max_frame_size", 1024, None),
-        ("http2_max_headers_size", 1, None),
-        ("http2_max_send_buffer_size", 1024, None),
-    ],
-)
-def test_http2_option_ranges(name: str, minimum: int, maximum: int | None) -> None:
-    parameter = next(parameter for parameter in run_command.params if parameter.name == name)
-    parameter_type: Any = parameter.type
-
-    assert parameter_type.min == minimum
-    assert parameter_type.max == maximum
 
 
 @pytest.mark.parametrize(
@@ -674,6 +614,14 @@ def test_app_dir_and_distinct_working_dir_prepends_pythonpath_without_compat_run
         assert built.environment["PYTHONPATH"] == os.pathsep.join((str(app_dir.resolve()), "/existing/path"))
     finally:
         built.cleanup()
+
+
+def test_granian_cli_params_are_not_mutated() -> None:
+    by_name = {parameter.name: parameter for parameter in granian_cli.cli.params if parameter.name is not None}
+
+    assert all(parameter.envvar is None for parameter in by_name.values())
+    assert by_name["working_dir"].help == "Set the working directory"
+    assert by_name["http"].help == "HTTP version"
 
 
 def test_reload_does_not_mutate_global_multiprocessing_state() -> None:

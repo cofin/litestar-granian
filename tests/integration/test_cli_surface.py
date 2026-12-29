@@ -19,32 +19,43 @@ def test_every_litestar_run_option_is_supported() -> None:
     assert litestar_options <= plugin_options
 
 
-def test_help_exposes_only_truthful_compatibility_aliases() -> None:
-    result = CliRunner().invoke(run_command, ["--help"], terminal_width=200)
-
-    assert result.exit_code == 0
-    assert "--ssl-certfile" in result.output
-    assert "--ssl-keyfile" in result.output
-    assert "--uds" in result.output
-    assert "--unix-domain-socket" in result.output
-    assert "-U" in result.output
-    assert "--reload-dir" in result.output
-    assert "--reload-paths" in result.output
-    assert "-I" in result.output
-    assert "--reload-include" in result.output
-    assert "-E" in result.output
-    assert "--reload-exclude" in result.output
-    assert "-F" in result.output
-    assert "--fd" in result.output
-    assert "--file-descriptor" in result.output
-    access_log_option = next(parameter for parameter in run_command.params if parameter.name == "log_access_enabled")
-    assert "--access-log" in access_log_option.opts
-    assert "--granian-access-log" in access_log_option.opts
-    assert "--no-access-log" in access_log_option.secondary_opts
-    assert "--granian-no-access-log" in access_log_option.secondary_opts
-    access_log_fmt_option = next(parameter for parameter in run_command.params if parameter.name == "log_access_fmt")
-    assert "--access-log-fmt" in access_log_fmt_option.opts
-    assert "--granian-access-log-fmt" in access_log_fmt_option.opts
+@pytest.mark.parametrize(
+    ("param_name", "attr", "flag"),
+    [
+        (None, None, "--ssl-certfile"),
+        (None, None, "--ssl-keyfile"),
+        (None, None, "--uds"),
+        (None, None, "--unix-domain-socket"),
+        (None, None, "-U"),
+        (None, None, "--reload-dir"),
+        (None, None, "--reload-paths"),
+        (None, None, "-I"),
+        (None, None, "--reload-include"),
+        (None, None, "-E"),
+        (None, None, "--reload-exclude"),
+        (None, None, "-F"),
+        (None, None, "--fd"),
+        (None, None, "--file-descriptor"),
+        ("log_access_enabled", "opts", "--access-log"),
+        ("log_access_enabled", "opts", "--granian-access-log"),
+        ("log_access_enabled", "secondary_opts", "--no-access-log"),
+        ("log_access_enabled", "secondary_opts", "--granian-no-access-log"),
+        ("log_access_fmt", "opts", "--access-log-fmt"),
+        ("log_access_fmt", "opts", "--granian-access-log-fmt"),
+    ],
+)
+def test_help_exposes_only_truthful_compatibility_aliases(
+    param_name: str | None,
+    attr: str | None,
+    flag: str,
+) -> None:
+    if param_name is None or attr is None:
+        result = CliRunner().invoke(run_command, ["--help"], terminal_width=200)
+        assert result.exit_code == 0
+        assert flag in result.output
+        return
+    parameter = next(item for item in run_command.params if item.name == param_name)
+    assert flag in getattr(parameter, attr)
 
 
 @pytest.mark.parametrize(
