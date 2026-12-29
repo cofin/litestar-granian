@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin
 
-import msgspec
 from docutils import nodes
 from sphinx import addnodes
 
@@ -18,106 +17,40 @@ if TYPE_CHECKING:
     from sphinx.application import Sphinx
     from sphinx.environment import BuildEnvironment
 
-__all__ = (
-    "DEFAULT_SECTION_GROUPS",
-    "LlmsConfig",
-    "LlmsPageEntry",
-    "LlmsSectionGroup",
-    "SphinxLlmsGenerator",
-    "on_build_finished",
-    "setup",
+__all__ = ("SphinxLlmsGenerator", "on_build_finished", "setup")
+
+_DEFAULT_BASE_URL = "https://cofin.github.io/litestar-granian/"
+_DEFAULT_TITLE = "Litestar Granian"
+_DEFAULT_TAGLINE = "Granian HTTP and WebSocket server plugin for Litestar applications."
+_EXCLUDED_DOCS = frozenset({"genindex", "modindex", "py-modindex", "search"})
+_SECTION_GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+    ("Overview & Getting Started", ("getting-started/", "migration/"), ("index",)),
+    ("Guides", ("guides/",), ()),
+    ("Reference", ("reference/",), ()),
+    ("Project", (), ("contribution-guide", "changelog")),
 )
-
-
-class LlmsSectionGroup(msgspec.Struct, frozen=True, gc=False):
-    """Section grouping mapping docname prefixes to an llms.txt category."""
-
-    key: str
-    """Stable identifier for the section group."""
-    title: str
-    """Human-readable heading emitted in ``llms.txt``."""
-    prefixes: tuple[str, ...]
-    """Docname prefixes included in this group."""
-    exact_docnames: tuple[str, ...] = ()
-    """Exact docnames included in this group."""
-
-
-class LlmsPageEntry(msgspec.Struct, frozen=True, gc=False):
-    """Rendered page metadata and Markdown body for llms.txt and llms-full.txt."""
-
-    docname: str
-    """Sphinx document name without extension."""
-    title: str
-    """Extracted primary page heading."""
-    summary: str
-    """Short descriptive summary paragraph."""
-    url: str
-    """Canonical published HTML URL for the page."""
-    section: str
-    """Resolved section group title."""
-    markdown: str
-    """Rendered Markdown content for ``llms-full.txt``."""
-
-
-class LlmsConfig(msgspec.Struct, frozen=True, gc=False):
-    """Configuration for Sphinx doctree-to-Markdown llms.txt generation."""
-
-    site_title: str = "Litestar Granian"
-    """Site title emitted in ``llms.txt`` headers."""
-    site_tagline: str = "Granian HTTP and WebSocket server plugin for Litestar applications."
-    """Short site description emitted as a blockquote."""
-    base_url: str = "https://cofin.github.io/litestar-granian/"
-    """Canonical base URL for published documentation pages."""
-    excluded_docs: frozenset[str] = frozenset({"genindex", "modindex", "py-modindex", "search"})
-    """Built-in Sphinx utility docnames omitted from exports."""
-
-
-DEFAULT_SECTION_GROUPS: tuple[LlmsSectionGroup, ...] = (
-    LlmsSectionGroup(
-        key="overview",
-        title="Overview & Getting Started",
-        prefixes=("getting-started/", "migration/"),
-        exact_docnames=("index",),
-    ),
-    LlmsSectionGroup(
-        key="guides",
-        title="Guides",
-        prefixes=("guides/",),
-        exact_docnames=(),
-    ),
-    LlmsSectionGroup(
-        key="reference",
-        title="Reference",
-        prefixes=("reference/",),
-        exact_docnames=(),
-    ),
-    LlmsSectionGroup(
-        key="project",
-        title="Project",
-        prefixes=(),
-        exact_docnames=("contribution-guide", "changelog"),
-    ),
-)
-
 _MIN_SUMMARY_LENGTH = 12
 _MAX_SUMMARY_LENGTH = 220
 _SUMMARY_TRUNCATE_AT = 217
-_TOCTREE_ENTRY_LEN = 2
 _SKIPPED_BLOCK_NODES = (nodes.comment, nodes.substitution_definition, nodes.target, nodes.raw)
+_HTML_BUILDERS = frozenset({"html", "dirhtml", "singlehtml", "dummy"})
 
 
 class SphinxLlmsGenerator:
     """Resolved Sphinx Docutils doctree-to-Markdown renderer and llms.txt builder."""
 
-    __slots__ = ("config", "section_groups")
+    __slots__ = ("base_url", "site_tagline", "site_title")
 
     def __init__(
         self,
-        config: LlmsConfig | None = None,
-        section_groups: Sequence[LlmsSectionGroup] = DEFAULT_SECTION_GROUPS,
+        *,
+        site_title: str = _DEFAULT_TITLE,
+        site_tagline: str = _DEFAULT_TAGLINE,
+        base_url: str = _DEFAULT_BASE_URL,
     ) -> None:
-        self.config = config or LlmsConfig()
-        self.section_groups = tuple(section_groups)
+        self.site_title = site_title
+        self.site_tagline = site_tagline
+        self.base_url = base_url.rstrip("/") + "/"
 
     def resolve_doc_url(self, docname: str) -> str:
         """Resolve a Sphinx document name to its canonical published HTML URL.
@@ -128,13 +61,10 @@ class SphinxLlmsGenerator:
         Returns:
             Canonical absolute URL for the built page.
         """
-        normalized_base = self.config.base_url.rstrip("/") + "/"
-        if docname == "index":
-            return normalized_base
-        return urljoin(normalized_base, f"{docname}.html")
+        return self.base_url if docname == "index" else urljoin(self.base_url, f"{docname}.html")
 
     def resolve_href(self, refuri: str, current_docname: str = "") -> str:
-        """Resolve an internal or external reference URI against the configured base URL.
+        """Resolve an internal or external reference URI against ``base_url``.
 
         Args:
             refuri: Raw URI from a Docutils reference node.
@@ -143,42 +73,33 @@ class SphinxLlmsGenerator:
         Returns:
             Resolved absolute or external URL.
         """
-        if not refuri:
-            return ""
-        if refuri.startswith(("http://", "https://", "mailto:")):
+        if not refuri or refuri.startswith(("http://", "https://", "mailto:")):
             return refuri
-        normalized_base = self.config.base_url.rstrip("/") + "/"
         if refuri.startswith("#"):
-            base_doc_url = self.resolve_doc_url(current_docname or "index")
-            return f"{base_doc_url}{refuri}"
+            return f"{self.resolve_doc_url(current_docname or 'index')}{refuri}"
         if current_docname and "/" in current_docname and not refuri.startswith("/"):
-            parent_prefix = current_docname.rsplit("/", 1)[0] + "/"
-            page_base = urljoin(normalized_base, parent_prefix)
-            return urljoin(page_base, refuri)
-        return urljoin(normalized_base, refuri.lstrip("/"))
+            return urljoin(urljoin(self.base_url, current_docname.rsplit("/", 1)[0] + "/"), refuri)
+        return urljoin(self.base_url, refuri.lstrip("/"))
 
-    def resolve_section_group(self, docname: str) -> str:
-        """Map a Sphinx docname to its human-readable section group title.
+    @staticmethod
+    def resolve_section_group(docname: str) -> str:
+        """Map a Sphinx docname to its section group title.
 
         Args:
             docname: Sphinx document name.
 
         Returns:
-            Matching section group title.
+            Matching section group title, defaulting to ``"Project"``.
         """
-        for group in self.section_groups:
-            if docname in group.exact_docnames:
-                return group.title
-        for group in self.section_groups:
-            if any(docname.startswith(prefix) for prefix in group.prefixes):
-                return group.title
+        for title, _prefixes, exact in _SECTION_GROUPS:
+            if docname in exact:
+                return title
+        for title, prefixes, _exact in _SECTION_GROUPS:
+            if any(docname.startswith(prefix) for prefix in prefixes):
+                return title
         return "Project"
 
-    def extract_title_and_summary(
-        self,
-        doctree: nodes.document,
-        fallback_title: str,
-    ) -> tuple[str, str]:
+    def extract_title_and_summary(self, doctree: nodes.document, fallback_title: str) -> tuple[str, str]:
         """Extract the primary heading and first descriptive paragraph from a doctree.
 
         Args:
@@ -190,18 +111,18 @@ class SphinxLlmsGenerator:
         """
         title = fallback_title
         for title_node in doctree.findall(nodes.title):
-            if isinstance(title_node.parent, (nodes.section, nodes.document)):
-                candidate = self._clean_whitespace(title_node.astext())
-                if candidate:
-                    title = candidate
-                    break
+            if isinstance(title_node.parent, (nodes.section, nodes.document)) and (
+                candidate := self._clean_whitespace(title_node.astext())
+            ):
+                title = candidate
+                break
 
         summary = ""
         for para in doctree.findall(nodes.paragraph):
             if self._is_inside_admonition_or_table(para):
                 continue
             text = self._clean_whitespace(para.astext())
-            if text and len(text) >= _MIN_SUMMARY_LENGTH:
+            if len(text) >= _MIN_SUMMARY_LENGTH:
                 summary = text
                 break
         if not summary:
@@ -221,10 +142,10 @@ class SphinxLlmsGenerator:
             Normalized Markdown string.
         """
         blocks = self._render_block_children(doctree.children, depth=1, docname=docname)
-        rendered = "\n\n".join(block for block in blocks if block.strip())
-        return re.sub(r"\n{3,}", "\n\n", rendered).strip()
+        return re.sub(r"\n{3,}", "\n\n", "\n\n".join(blocks)).strip()
 
-    def collect_ordered_docnames(self, env: BuildEnvironment) -> list[str]:
+    @staticmethod
+    def collect_ordered_docnames(env: BuildEnvironment) -> list[str]:
         """Collect all non-excluded docnames in toctree order.
 
         Args:
@@ -235,180 +156,78 @@ class SphinxLlmsGenerator:
         """
         ordered: list[str] = []
         seen: set[str] = set()
-        root_doc = env.config.root_doc or "index"
 
         def visit(docname: str) -> None:
-            if docname in seen or docname in self.config.excluded_docs:
-                return
-            if docname not in env.found_docs:
+            if docname in seen or docname in _EXCLUDED_DOCS or docname not in env.found_docs:
                 return
             seen.add(docname)
             ordered.append(docname)
             for child in env.toctree_includes.get(docname, []):
                 visit(child)
 
-        visit(root_doc)
-        for remaining in sorted(env.found_docs):
-            if remaining not in seen and remaining not in self.config.excluded_docs:
-                seen.add(remaining)
-                ordered.append(remaining)
+        visit(env.config.root_doc or "index")
+        ordered.extend(name for name in sorted(env.found_docs) if name not in seen and name not in _EXCLUDED_DOCS)
         return ordered
 
-    def build_page_entries(self, app: Sphinx) -> list[LlmsPageEntry]:
-        """Build rendered LlmsPageEntry objects for all documents in the Sphinx environment.
+    def write_llms_files(self, app: Sphinx, output_dir: Path) -> None:
+        """Generate and write ``llms.txt`` and ``llms-full.txt`` to ``output_dir``.
 
         Args:
             app: Active Sphinx application instance.
-
-        Returns:
-            Ordered list of rendered page entries.
+            output_dir: Destination directory for Markdown exports.
         """
-        env: BuildEnvironment | None = getattr(app, "env", None)
-        if env is None:
-            return []
-
+        env = app.env
         resolve_kwargs: dict[str, Any] = (
             {"tags": app.tags} if "tags" in inspect.signature(env.get_and_resolve_doctree).parameters else {}
         )
-        entries: list[LlmsPageEntry] = []
+        grouped: dict[str, list[tuple[str, str, str]]] = {}
+        full_chunks = [f"# {self.site_title} - Complete Documentation", "", f"> {self.site_tagline}"]
+
         for docname in self.collect_ordered_docnames(env):
-            try:
-                doctree = env.get_and_resolve_doctree(docname, app.builder, **resolve_kwargs)
-            except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-                doctree = env.get_doctree(docname)
-            fallback_title = docname.rsplit("/", 1)[-1].replace("-", " ").replace("_", " ").title()
-            if docname == "index":
-                fallback_title = self.config.site_title
+            doctree = env.get_and_resolve_doctree(docname, app.builder, **resolve_kwargs)
+            fallback_title = (
+                self.site_title
+                if docname == "index"
+                else docname.rsplit("/", 1)[-1].replace("-", " ").replace("_", " ").title()
+            )
             title, summary = self.extract_title_and_summary(doctree, fallback_title)
             if docname == "index":
-                title = self.config.site_title
+                title = self.site_title
             markdown = self.render_doctree(doctree, docname=docname)
             if not markdown.startswith("# "):
                 markdown = f"# {title}\n\n{markdown}".strip()
-            entries.append(
-                LlmsPageEntry(
-                    docname=docname,
-                    title=title,
-                    summary=summary,
-                    url=self.resolve_doc_url(docname),
-                    section=self.resolve_section_group(docname),
-                    markdown=markdown,
-                )
-            )
-        return entries
+            url = self.resolve_doc_url(docname)
+            grouped.setdefault(self.resolve_section_group(docname), []).append((title, url, summary))
+            full_chunks.append(f"Source: {url}\n\n{markdown}")
 
-    def format_llms_index(self, entries: Sequence[LlmsPageEntry]) -> str:
-        """Format the concise llms.txt navigation index.
-
-        Args:
-            entries: Rendered page entries in navigation order.
-
-        Returns:
-            Formatted ``llms.txt`` text.
-        """
-        lines: list[str] = [
-            f"# {self.config.site_title}",
+        index_lines = [
+            f"# {self.site_title}",
             "",
-            f"> {self.config.site_tagline}",
+            f"> {self.site_tagline}",
             "",
             f"Full documentation corpus: {self.resolve_href('llms-full.txt')}",
             "",
         ]
-        grouped: dict[str, list[LlmsPageEntry]] = {}
-        for entry in entries:
-            grouped.setdefault(entry.section, []).append(entry)
-
-        ordered_titles = [group.title for group in self.section_groups]
-        for extra_title in grouped:
-            if extra_title not in ordered_titles:
-                ordered_titles.append(extra_title)
-
+        ordered_titles = [title for title, _p, _e in _SECTION_GROUPS]
+        ordered_titles.extend(title for title in grouped if title not in ordered_titles)
         for section_title in ordered_titles:
-            section_entries = grouped.get(section_title, [])
+            section_entries = grouped.get(section_title)
             if not section_entries:
                 continue
-            lines.extend((f"## {section_title}", ""))
-            lines.extend(f"- [{entry.title}]({entry.url}): {entry.summary}" for entry in section_entries)
-            lines.append("")
-        return "\n".join(lines).strip() + "\n"
+            index_lines.extend((f"## {section_title}", ""))
+            index_lines.extend(f"- [{title}]({url}): {summary}" for title, url, summary in section_entries)
+            index_lines.append("")
 
-    def format_llms_full(self, entries: Sequence[LlmsPageEntry]) -> str:
-        """Format the complete expanded llms-full.txt Markdown corpus.
+        output_dir.mkdir(parents=True, exist_ok=True)
+        (output_dir / "llms.txt").write_text("\n".join(index_lines).strip() + "\n", encoding="utf-8")
+        (output_dir / "llms-full.txt").write_text("\n\n".join(full_chunks).strip() + "\n", encoding="utf-8")
 
-        Args:
-            entries: Rendered page entries in navigation order.
-
-        Returns:
-            Formatted ``llms-full.txt`` text.
-        """
-        chunks: list[str] = [
-            f"# {self.config.site_title} - Complete Documentation",
-            "",
-            f"> {self.config.site_tagline}",
-        ]
-        chunks.extend(f"Source: {entry.url}\n\n{entry.markdown}" for entry in entries)
-        return "\n\n".join(chunks).strip() + "\n"
-
-    def write_llms_files(
-        self,
-        app: Sphinx,
-        output_dir: Path | None = None,
-    ) -> tuple[Path, Path]:
-        """Generate and write llms.txt and llms-full.txt to the target output directory.
-
-        Args:
-            app: Active Sphinx application instance.
-            output_dir: Optional output directory override.
-
-        Returns:
-            Pair of written paths ``(llms.txt, llms-full.txt)``.
-        """
-        target_dir = output_dir or Path(app.outdir)
-        target_dir.mkdir(parents=True, exist_ok=True)
-        entries = self.build_page_entries(app)
-        llms_txt_path = target_dir / "llms.txt"
-        llms_full_path = target_dir / "llms-full.txt"
-        llms_txt_path.write_text(self.format_llms_index(entries), encoding="utf-8")
-        llms_full_path.write_text(self.format_llms_full(entries), encoding="utf-8")
-        return llms_txt_path, llms_full_path
-
-    @classmethod
-    def from_sphinx_app(cls, app: Sphinx) -> SphinxLlmsGenerator:
-        """Construct a SphinxLlmsGenerator configured from a Sphinx application instance.
-
-        Args:
-            app: Active Sphinx application instance.
-
-        Returns:
-            Configured generator instance.
-        """
-        site_title = getattr(app.config, "html_title", None) or getattr(app.config, "project", "Litestar Granian")
-        base_url = getattr(app.config, "llms_txt_base_url", "https://cofin.github.io/litestar-granian/")
-        html_meta = getattr(app.config, "html_meta", {}) or {}
-        tagline = html_meta.get(
-            "description",
-            "Granian HTTP and WebSocket server plugin for Litestar applications.",
-        )
-        return cls(
-            LlmsConfig(
-                site_title=str(site_title),
-                site_tagline=str(tagline),
-                base_url=str(base_url),
-            )
-        )
-
-    def _render_block_children(
-        self,
-        children: Sequence[nodes.Node],
-        *,
-        depth: int,
-        docname: str,
-    ) -> list[str]:
+    def _render_block_children(self, children: Sequence[nodes.Node], *, depth: int, docname: str) -> list[str]:
         blocks: list[str] = []
         for child in children:
-            rendered = self._render_block_node(child, depth=depth, docname=docname)
-            if rendered and rendered.strip():
-                blocks.append(rendered.strip())
+            rendered = self._render_block_node(child, depth=depth, docname=docname).strip()
+            if rendered:
+                blocks.append(rendered)
         return blocks
 
     def _render_block_node(self, node: nodes.Node, *, depth: int, docname: str) -> str:
@@ -417,62 +236,40 @@ class SphinxLlmsGenerator:
         if isinstance(node, nodes.section):
             return self._render_section(node, depth=depth, docname=docname)
         if isinstance(node, (nodes.title, nodes.paragraph)):
-            return self._render_title_or_paragraph(node, depth=depth, docname=docname)
+            text = self._render_inline_children(node.children, docname=docname).strip()
+            if isinstance(node, nodes.title):
+                return f"{'#' * min(max(depth, 1), 6)} {text}" if text else ""
+            return text
         if isinstance(node, nodes.literal_block) or type(node).__name__ == "mermaid":
             return self._render_literal_block(node)
-        if isinstance(
-            node,
-            (nodes.bullet_list, nodes.enumerated_list, nodes.definition_list, nodes.field_list, nodes.table),
-        ):
-            return self._render_collection_node(node, docname=docname)
-        return self._render_structural_node(node, depth=depth, docname=docname)
-
-    def _render_title_or_paragraph(self, node: nodes.Node, *, depth: int, docname: str) -> str:
-        text = self._render_inline_children(node.children, docname=docname).strip()
-        if isinstance(node, nodes.title):
-            heading_prefix = "#" * min(max(depth, 1), 6)
-            return f"{heading_prefix} {text}" if text else ""
-        return text
-
-    def _render_collection_node(self, node: nodes.Node, *, docname: str) -> str:
-        if isinstance(node, nodes.bullet_list):
-            return self._render_list(node, ordered=False, docname=docname)
-        if isinstance(node, nodes.enumerated_list):
-            return self._render_list(node, ordered=True, docname=docname)
+        if isinstance(node, (nodes.bullet_list, nodes.enumerated_list)):
+            return self._render_list(node, ordered=isinstance(node, nodes.enumerated_list), docname=docname)
         if isinstance(node, nodes.definition_list):
             return self._render_definition_list(node, docname=docname)
         if isinstance(node, nodes.field_list):
             return self._render_field_list(node, docname=docname)
         if isinstance(node, nodes.table):
             return self._render_table(node, docname=docname)
-        return ""
-
-    def _render_structural_node(self, node: nodes.Node, *, depth: int, docname: str) -> str:
         if isinstance(node, addnodes.desc):
             return self._render_desc(node, depth=depth, docname=docname)
-        if isinstance(node, addnodes.toctree):
-            return self._render_toctree_node(node, docname=docname)
         if isinstance(node, nodes.Admonition):
             return self._render_admonition(node, depth=depth, docname=docname)
         if isinstance(node, nodes.block_quote):
             inner = "\n\n".join(self._render_block_children(node.children, depth=depth, docname=docname))
             return self._prefix_blockquote(inner) if inner else ""
         if isinstance(node, nodes.Element):
-            return self._render_container(node, depth=depth, docname=docname)
+            return "\n\n".join(self._render_block_children(node.children, depth=depth, docname=docname))
         return ""
 
     def _render_section(self, section: nodes.section, *, depth: int, docname: str) -> str:
         parts: list[str] = []
         for child in section.children:
             if isinstance(child, nodes.title):
-                heading_prefix = "#" * min(max(depth, 1), 6)
                 heading_text = self._render_inline_children(child.children, docname=docname).strip()
                 if heading_text:
-                    parts.append(f"{heading_prefix} {heading_text}")
-            else:
-                rendered = self._render_block_node(child, depth=depth + 1, docname=docname)
-                if rendered and rendered.strip():
-                    parts.append(rendered.strip())
+                    parts.append(f"{'#' * min(max(depth, 1), 6)} {heading_text}")
+            elif rendered := self._render_block_node(child, depth=depth + 1, docname=docname).strip():
+                parts.append(rendered)
         return "\n\n".join(parts)
 
     @staticmethod
@@ -485,8 +282,7 @@ class SphinxLlmsGenerator:
                 lang_attr = node.get("language")
                 if isinstance(lang_attr, str) and lang_attr.strip():
                     language = lang_attr.strip()
-        code_text = node.astext().rstrip("\n")
-        return f"```{language}\n{code_text}\n```"
+        return f"```{language}\n{node.astext().rstrip(chr(10))}\n```"
 
     def _render_list(
         self,
@@ -497,26 +293,28 @@ class SphinxLlmsGenerator:
         indent: int = 0,
     ) -> str:
         lines: list[str] = []
-        indent_prefix = "  " * indent
+        prefix = "  " * indent
         for idx, item in enumerate(list_node.children, start=1):
             if not isinstance(item, nodes.list_item):
                 continue
-            marker = f"{idx}. " if ordered else "- "
             item_blocks: list[str] = []
-            nested_lists: list[str] = []
+            nested: list[str] = []
             for child in item.children:
-                if isinstance(child, nodes.bullet_list):
-                    nested_lists.append(self._render_list(child, ordered=False, docname=docname, indent=indent + 1))
-                elif isinstance(child, nodes.enumerated_list):
-                    nested_lists.append(self._render_list(child, ordered=True, docname=docname, indent=indent + 1))
-                else:
-                    rendered = self._render_block_node(child, depth=4, docname=docname)
-                    if rendered:
-                        item_blocks.append(rendered)
-            first_block = " ".join(block.strip() for block in item_blocks if block.strip())
-            if first_block:
-                lines.append(f"{indent_prefix}{marker}{first_block}")
-            lines.extend(nested for nested in nested_lists if nested)
+                if isinstance(child, (nodes.bullet_list, nodes.enumerated_list)):
+                    nested.append(
+                        self._render_list(
+                            child,
+                            ordered=isinstance(child, nodes.enumerated_list),
+                            docname=docname,
+                            indent=indent + 1,
+                        )
+                    )
+                elif rendered := self._render_block_node(child, depth=4, docname=docname).strip():
+                    item_blocks.append(rendered)
+            if first_block := " ".join(item_blocks):
+                marker = f"{idx}. " if ordered else "- "
+                lines.append(f"{prefix}{marker}{first_block}")
+            lines.extend(block for block in nested if block)
         return "\n".join(lines)
 
     def _render_definition_list(self, node: nodes.definition_list, *, docname: str) -> str:
@@ -527,10 +325,12 @@ class SphinxLlmsGenerator:
                 for term in item.children
                 if isinstance(term, nodes.term)
             ]
-            defs: list[str] = []
-            for child in item.children:
-                if isinstance(child, nodes.definition):
-                    defs.extend(self._render_block_children(child.children, depth=4, docname=docname))
+            defs = [
+                block
+                for child in item.children
+                if isinstance(child, nodes.definition)
+                for block in self._render_block_children(child.children, depth=4, docname=docname)
+            ]
             term_label = ", ".join(t for t in terms if t)
             def_text = " ".join(d for d in defs if d)
             if term_label and def_text:
@@ -549,187 +349,108 @@ class SphinxLlmsGenerator:
             if name_node is None or body_node is None:
                 continue
             field_name = self._clean_whitespace(name_node.astext())
-            body_parts = self._render_block_children(body_node.children, depth=4, docname=docname)
-            body_text = "\n  ".join(body_parts)
+            body_text = "\n  ".join(self._render_block_children(body_node.children, depth=4, docname=docname))
             if field_name and body_text:
                 lines.append(f"- **{field_name}**: {body_text}")
         return "\n".join(lines)
 
     def _render_table(self, table: nodes.table, *, docname: str) -> str:
-        header_rows: list[list[str]] = []
-        body_rows: list[list[str]] = []
-
-        for thead in table.findall(nodes.thead):
-            header_rows.extend(self._extract_table_row(row, docname=docname) for row in thead.findall(nodes.row))
-        for tbody in table.findall(nodes.tbody):
-            body_rows.extend(self._extract_table_row(row, docname=docname) for row in tbody.findall(nodes.row))
-
+        header_rows = [
+            self._extract_table_row(row, docname=docname)
+            for thead in table.findall(nodes.thead)
+            for row in thead.findall(nodes.row)
+        ]
+        body_rows = [
+            self._extract_table_row(row, docname=docname)
+            for tbody in table.findall(nodes.tbody)
+            for row in tbody.findall(nodes.row)
+        ]
         if not header_rows and body_rows:
             header_rows = [body_rows.pop(0)]
         if not header_rows:
             return ""
-
-        col_count = max(len(r) for r in [*header_rows, *body_rows])
+        col_count = max(len(row) for row in [*header_rows, *body_rows])
         if col_count == 0:
             return ""
 
-        def pad_row(cells: list[str]) -> list[str]:
-            return cells + [""] * (col_count - len(cells))
+        def fmt(cells: list[str]) -> str:
+            return "| " + " | ".join(cells + [""] * (col_count - len(cells))) + " |"
 
-        header = pad_row(header_rows[0])
-        separator = ["---"] * col_count
-        lines = [
-            "| " + " | ".join(header) + " |",
-            "| " + " | ".join(separator) + " |",
-        ]
-        for row_cells in header_rows[1:] + body_rows:
-            padded = pad_row(row_cells)
-            lines.append("| " + " | ".join(padded) + " |")
+        lines = [fmt(header_rows[0]), "| " + " | ".join(["---"] * col_count) + " |"]
+        lines.extend(fmt(row) for row in header_rows[1:] + body_rows)
         return "\n".join(lines)
 
     def _extract_table_row(self, row: nodes.row, *, docname: str) -> list[str]:
-        cells: list[str] = []
-        for entry in row.children:
-            if not isinstance(entry, nodes.entry):
-                continue
-            rendered = " ".join(self._render_block_children(entry.children, depth=4, docname=docname))
-            cleaned = self._clean_whitespace(rendered).replace("|", r"\|")
-            cells.append(cleaned)
-        return cells
+        return [
+            self._clean_whitespace(
+                " ".join(self._render_block_children(entry.children, depth=4, docname=docname))
+            ).replace("|", r"\|")
+            for entry in row.children
+            if isinstance(entry, nodes.entry)
+        ]
 
-    def _render_admonition(
-        self,
-        node: nodes.Admonition,
-        *,
-        depth: int,
-        docname: str,
-    ) -> str:
-        admonition_title = type(node).__name__.capitalize()
-        if admonition_title == "Admonition":
-            admonition_title = "Note"
-        elif admonition_title == "Seealso":
-            admonition_title = "See Also"
-
+    def _render_admonition(self, node: nodes.Admonition, *, depth: int, docname: str) -> str:
+        title_map = {"Admonition": "Note", "Seealso": "See Also"}
+        raw_title = type(node).__name__.capitalize()
+        admonition_title = title_map.get(raw_title, raw_title)
         body_children: list[nodes.Node] = []
         admonition_children: Sequence[nodes.Node] = getattr(node, "children", ())
         for child in admonition_children:
             if isinstance(child, nodes.title):
-                extracted = self._clean_whitespace(child.astext())
-                if extracted:
+                if extracted := self._clean_whitespace(child.astext()):
                     admonition_title = extracted
             else:
                 body_children.append(child)
-
-        rendered_blocks = self._render_block_children(
-            body_children,
-            depth=depth + 1,
-            docname=docname,
-        )
+        rendered_blocks = self._render_block_children(body_children, depth=depth + 1, docname=docname)
         if not rendered_blocks:
             return ""
-        first_block = f"**{admonition_title}**: {rendered_blocks[0]}"
-        combined = "\n\n".join([first_block, *rendered_blocks[1:]])
-        return self._prefix_blockquote(combined)
+        return self._prefix_blockquote(
+            "\n\n".join([f"**{admonition_title}**: {rendered_blocks[0]}", *rendered_blocks[1:]])
+        )
 
     def _render_desc(self, node: addnodes.desc, *, depth: int, docname: str) -> str:
         domain = str(node.get("domain", "py"))
         objtype = str(node.get("objtype", "object"))
-        heading_level = min(max(depth, 3), 5)
-        if objtype in {"method", "attribute", "property", "option"}:
-            heading_level = min(max(depth + 1, 4), 6)
-        heading_prefix = "#" * heading_level
-
+        heading_level = (
+            min(max(depth + 1, 4), 6)
+            if objtype in {"method", "attribute", "property", "option"}
+            else min(max(depth, 3), 5)
+        )
         signatures: list[str] = []
         primary_name = ""
         content_blocks: list[str] = []
-
         for child in node.children:
             if isinstance(child, addnodes.desc_signature):
-                sig_text = self._clean_whitespace(child.astext())
-                if sig_text:
+                if sig_text := self._clean_whitespace(child.astext()):
                     signatures.append(sig_text)
                 if not primary_name:
                     primary_name = self._extract_desc_name(child, fallback=sig_text)
             elif isinstance(child, addnodes.desc_content):
                 content_blocks.extend(
-                    self._render_block_children(
-                        child.children,
-                        depth=heading_level + 1,
-                        docname=docname,
-                    )
+                    self._render_block_children(child.children, depth=heading_level + 1, docname=docname)
                 )
-
         parts: list[str] = []
         if primary_name:
-            parts.append(f"{heading_prefix} `{primary_name}`")
+            parts.append(f"{'#' * heading_level} `{primary_name}`")
         if signatures:
             fence_lang = "python" if domain == "py" else "text"
-            sig_body = "\n".join(signatures)
-            parts.append(f"```{fence_lang}\n{sig_body}\n```")
+            parts.append(f"```{fence_lang}\n" + "\n".join(signatures) + "\n```")
         parts.extend(content_blocks)
         return "\n\n".join(parts)
 
     @staticmethod
     def _extract_desc_name(sig_node: addnodes.desc_signature, *, fallback: str) -> str:
-        addname_parts = [n.astext().strip() for n in sig_node.findall(addnodes.desc_addname)]
-        name_parts = [n.astext().strip() for n in sig_node.findall(addnodes.desc_name)]
-        combined = "".join(addname_parts + name_parts).strip()
+        combined = "".join(
+            [n.astext().strip() for n in sig_node.findall(addnodes.desc_addname)]
+            + [n.astext().strip() for n in sig_node.findall(addnodes.desc_name)]
+        ).strip()
         if combined:
             return combined
         raw_ids: object = sig_node.get("ids")
-        if isinstance(raw_ids, list) and raw_ids:
-            return str(raw_ids[0])
-        return fallback
-
-    def _render_toctree_node(self, node: addnodes.toctree, *, docname: str) -> str:
-        raw_entries: object = node.get("entries")
-        if not isinstance(raw_entries, list):
-            return ""
-        lines: list[str] = []
-        for item in raw_entries:
-            if not isinstance(item, tuple) or len(item) != _TOCTREE_ENTRY_LEN:
-                continue
-            title, target = item
-            target_str = str(target)
-            if target_str.startswith(("http://", "https://")):
-                label = str(title) if title else target_str
-                lines.append(f"- [{label}]({target_str})")
-            else:
-                resolved = self.resolve_href(f"{target_str}.html", current_docname=docname)
-                label = (
-                    str(title) if title else target_str.rsplit("/", 1)[-1].replace("-", " ").replace("_", " ").title()
-                )
-                lines.append(f"- [{label}]({resolved})")
-        return "\n".join(lines)
-
-    def _render_container(self, node: nodes.Element, *, depth: int, docname: str) -> str:
-        raw_classes: Sequence[str] = node.get("classes", [])
-        classes: set[str] = {str(c) for c in raw_classes}
-        if "sd-tab-item" in classes:
-            label = ""
-            body_children: list[nodes.Node] = []
-            for child in node.children:
-                child_classes: set[str] = set()
-                if isinstance(child, nodes.Element):
-                    child_raw_classes: Sequence[str] = child.get("classes", [])
-                    child_classes = {str(c) for c in child_raw_classes}
-                if "sd-tab-label" in child_classes:
-                    label = self._clean_whitespace(child.astext())
-                elif "sd-tab-content" in child_classes and isinstance(child, nodes.Element):
-                    body_children.extend(child.children)
-                else:
-                    body_children.append(child)
-            rendered_body = "\n\n".join(self._render_block_children(body_children, depth=depth, docname=docname))
-            if label and rendered_body:
-                return f"**{label}**\n\n{rendered_body}"
-            return rendered_body
-
-        return "\n\n".join(self._render_block_children(node.children, depth=depth, docname=docname))
+        return str(raw_ids[0]) if isinstance(raw_ids, list) and raw_ids else fallback
 
     def _render_inline_children(self, children: Sequence[nodes.Node], *, docname: str) -> str:
-        parts = [self._render_inline_node(child, docname=docname) for child in children]
-        joined = "".join(parts)
-        return re.sub(r"[ \t]+", " ", joined)
+        return re.sub(r"[ \t]+", " ", "".join(self._render_inline_node(child, docname=docname) for child in children))
 
     def _render_inline_node(self, node: nodes.Node, *, docname: str) -> str:
         if isinstance(node, nodes.Text):
@@ -748,9 +469,8 @@ class SphinxLlmsGenerator:
         return self._clean_whitespace(node.astext())
 
     def _render_reference_node(self, node: nodes.reference, *, docname: str) -> str:
-        raw_ref_classes: Sequence[str] = node.get("classes", [])
-        classes: set[str] = {str(c) for c in raw_ref_classes}
-        if "headerlink" in classes:
+        raw_classes: Sequence[str] = node.get("classes", [])
+        if "headerlink" in {str(c) for c in raw_classes}:
             return ""
         label = self._render_inline_children(node.children, docname=docname).strip() or self._clean_whitespace(
             node.astext()
@@ -765,8 +485,7 @@ class SphinxLlmsGenerator:
 
     @staticmethod
     def _prefix_blockquote(text: str) -> str:
-        lines = text.splitlines()
-        return "\n".join(f"> {line}" if line.strip() else ">" for line in lines)
+        return "\n".join(f"> {line}" if line.strip() else ">" for line in text.splitlines())
 
     @staticmethod
     def _clean_whitespace(text: str) -> str:
@@ -783,22 +502,24 @@ class SphinxLlmsGenerator:
 
 
 def on_build_finished(app: Sphinx, exception: Exception | None) -> None:
-    """Sphinx build-finished event callback that writes llms.txt and llms-full.txt.
+    """Sphinx build-finished callback writing ``llms.txt`` and ``llms-full.txt``.
 
     Args:
         app: Active Sphinx application instance.
         exception: Build exception if the build failed.
     """
-    if exception is not None:
+    if exception is not None or getattr(app.builder, "name", "") not in _HTML_BUILDERS:
         return
-    builder_name = getattr(app.builder, "name", "")
-    if builder_name not in {"html", "dirhtml", "singlehtml", "dummy"}:
-        return
-    SphinxLlmsGenerator.from_sphinx_app(app).write_llms_files(app, Path(app.outdir))
+    html_meta = getattr(app.config, "html_meta", {}) or {}
+    SphinxLlmsGenerator(
+        site_title=str(getattr(app.config, "html_title", None) or app.config.project),
+        site_tagline=str(html_meta.get("description", _DEFAULT_TAGLINE)),
+        base_url=str(getattr(app.config, "llms_txt_base_url", _DEFAULT_BASE_URL)),
+    ).write_llms_files(app, Path(app.outdir))
 
 
 def setup(app: Sphinx) -> dict[str, str | bool]:
-    """Register the llms_txt Sphinx extension and configuration values.
+    """Register the ``llms_txt`` Sphinx extension.
 
     Args:
         app: Active Sphinx application instance.
@@ -807,14 +528,6 @@ def setup(app: Sphinx) -> dict[str, str | bool]:
         Extension metadata dictionary.
     """
     if "llms_txt_base_url" not in app.config.values:
-        app.add_config_value(
-            "llms_txt_base_url",
-            "https://cofin.github.io/litestar-granian/",
-            "html",
-        )
+        app.add_config_value("llms_txt_base_url", _DEFAULT_BASE_URL, "html")
     app.connect("build-finished", on_build_finished)
-    return {
-        "version": "1.0.0",
-        "parallel_read_safe": True,
-        "parallel_write_safe": True,
-    }
+    return {"version": "1.0.0", "parallel_read_safe": True, "parallel_write_safe": True}

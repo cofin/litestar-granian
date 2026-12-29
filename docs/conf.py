@@ -40,6 +40,7 @@ extensions = [
     "sphinx_design",
     "sphinxcontrib.mermaid",
     "tools.sphinx_ext.llms_txt",
+    "tools.sphinx_ext.redirects",
 ]
 
 intersphinx_mapping: dict[str, tuple[str, str | None]] = (
@@ -73,20 +74,12 @@ nitpick_ignore: list[tuple[str, str]] = [
     ),
 ]
 
-napoleon_google_docstring = True
 napoleon_numpy_docstring = False
-napoleon_include_special_with_doc = False
 napoleon_use_admonition_for_examples = True
 napoleon_use_admonition_for_notes = True
-napoleon_use_admonition_for_references = False
-napoleon_attr_annotations = True
 napoleon_use_ivar = True
-napoleon_use_param = True
-napoleon_use_rtype = True
 napoleon_preprocess_types = True
 
-autoclass_content = "class"
-autodoc_class_signature = "mixed"
 autodoc_default_options = {
     "members": True,
     "show-inheritance": True,
@@ -96,7 +89,6 @@ autodoc_member_order = "bysource"
 autodoc_preserve_defaults = True
 autodoc_typehints = "description"
 autodoc_typehints_description_target = "documented_params"
-autodoc_typehints_format = "short"
 autodoc_use_legacy_class_based = True
 python_maximum_signature_line_length = 68
 python_use_unqualified_type_names = True
@@ -151,10 +143,20 @@ html_short_title = "Granian"
 html_baseurl = "https://cofin.github.io/litestar-granian/"
 llms_txt_base_url = "https://cofin.github.io/litestar-granian/"
 html_static_path = ["_static", "assets"]
+html_extra_path = [
+    "assets/favicon.ico",
+    "assets/favicon.svg",
+    "assets/favicon.png",
+    "assets/favicon-16x16.png",
+    "assets/favicon-32x32.png",
+    "assets/favicon-48x48.png",
+    "assets/apple-touch-icon.png",
+    "assets/android-chrome-192x192.png",
+    "assets/android-chrome-512x512.png",
+    "assets/site.webmanifest",
+]
 html_css_files = ["custom.css", "syntax-highlighting.css"]
 html_favicon = "assets/favicon.svg"
-html_show_sourcelink = True
-html_copy_source = True
 
 html_meta = {
     "description": "Granian HTTP and WebSocket server plugin for Litestar applications.",

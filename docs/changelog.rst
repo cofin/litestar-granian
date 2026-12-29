@@ -18,6 +18,7 @@ Changed
 
 - Migrated documentation from Zensical to Sphinx with the Shibuya theme, reStructuredText sources, grouped native ``.. option::`` CLI reference generation, doctree-based ``llms.txt`` and ``llms-full.txt`` exports, and trailing-slash redirect stubs (`#98 <https://github.com/cofin/litestar-granian/pull/98>`_).
 - Updated ``--backpressure`` help text and documentation to reflect Granian ``3.0``'s per-worker request queue (`#99 <https://github.com/cofin/litestar-granian/pull/99>`_).
+- Derived the remaining ``litestar run`` options from Granian's own CLI so new Granian options appear automatically; ``--help`` lists Litestar's options first and then Granian's order (`#102 <https://github.com/cofin/litestar-granian/pull/102>`_).
 
 Removed
 ~~~~~~~

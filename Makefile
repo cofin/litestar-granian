@@ -247,11 +247,8 @@ docs-clean:                                        ## Remove built documentation
 .PHONY: docs
 docs: docs-clean                                   ## Build and verify Sphinx documentation
 	@echo "${INFO} Building documentation (Sphinx)... 📝"
-	@uv run --no-sync python -m tools.docs.scan_public_docstrings --check-leaks --check-overloads --check-typeddicts litestar_granian
 	@uv run --no-sync python -m tools.docs.generate_cli_docs --check
 	@uv run --no-sync sphinx-build -b html -W --keep-going docs docs/_build/html
-	@uv run --no-sync python -m tools.docs.postbuild --site-dir docs/_build/html --assets-dir docs/assets
-	@uv run --no-sync python -m tools.docs.verify_docs_artifacts --site-dir docs/_build/html --docs-dir docs
 	@echo "${OK} Documentation built and verified in docs/_build/html/"
 
 .PHONY: docs-serve
@@ -264,35 +261,3 @@ docs-linkcheck:                                    ## Validate documentation lin
 	@echo "${INFO} Checking documentation links... 📚"
 	@uv run --no-sync sphinx-build -b linkcheck -W --keep-going docs docs/_build/linkcheck
 	@echo "${OK} Documentation linkcheck complete"
-
-.PHONY: docs-check
-docs-check: docs                                   ## Build docs and verify local HTTP 200 responses
-	@echo "${INFO} Verifying served Sphinx documentation..."
-	@set -euo pipefail; \
-	server_log="$$(mktemp)"; \
-	server_pid=""; \
-	cleanup() { \
-		if [ -n "$$server_pid" ] && kill -0 "$$server_pid" 2>/dev/null; then \
-			kill "$$server_pid" 2>/dev/null || true; \
-			wait "$$server_pid" 2>/dev/null || true; \
-		fi; \
-		rm -f "$$server_log"; \
-	}; \
-	trap cleanup EXIT INT TERM; \
-	uv run --no-sync python -m http.server --directory docs/_build/html --bind 127.0.0.1 8000 >"$$server_log" 2>&1 & \
-	server_pid="$$!"; \
-	for _ in $$(seq 1 50); do \
-		if curl --silent --show-error --fail http://127.0.0.1:8000/ >/dev/null 2>&1 \
-			&& curl --silent --show-error --fail http://127.0.0.1:8000/reference/plugin.html >/dev/null 2>&1 \
-			&& curl --silent --show-error --fail http://127.0.0.1:8000/getting-started/quickstart/ >/dev/null 2>&1; then \
-			echo "${OK} Docs server responded with HTTP 200"; \
-			exit 0; \
-		fi; \
-		if ! kill -0 "$$server_pid" 2>/dev/null; then \
-			cat "$$server_log" >&2; \
-			exit 1; \
-		fi; \
-		sleep 0.2; \
-	done; \
-	cat "$$server_log" >&2; \
-	exit 1

@@ -287,3 +287,6 @@ jobs:
 
       - name: Build docs
         run: make docs
+
+      - name: Test documentation
+        run: uv run --no-sync pytest tests/integration/test_documentation.py

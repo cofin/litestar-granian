@@ -2,7 +2,6 @@
 
 import argparse
 import importlib
-import re
 import sys
 from collections.abc import Sequence
 from enum import Enum
@@ -14,10 +13,6 @@ import click
 __all__ = ("DEFAULT_OUTPUT_PATH", "main", "render_cli_reference")
 
 DEFAULT_OUTPUT_PATH = Path("docs/reference/cli.rst")
-
-_RICH_TAG_PATTERN = re.compile(
-    r"\[/?(?:dim|bold|italic|underline|cyan|green|yellow|red|blue|magenta|white)(?:\s+[a-z]+)?\]"
-)
 
 _OPTION_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
@@ -164,7 +159,7 @@ def render_cli_reference(command: click.Command | None = None) -> str:
         "",
     ]
 
-    summary = _clean_text(target_cmd.help or "")
+    summary = _clean_whitespace(target_cmd.help or "")
     if summary:
         lines.extend([
             f"{summary}. Explicit CLI flags take precedence over ``LITESTAR_*``",
@@ -266,9 +261,7 @@ def _render_options_directives(options: list[click.Option]) -> list[str]:
         signature = _format_option_signature(opt)
         lines.extend([f".. option:: {signature}", ""])
 
-        description = _clean_single_line(opt.help or "")
-        if opt.required:
-            description = f"**Required.** {description}".strip()
+        description = _clean_whitespace(opt.help or "")
         if description:
             lines.extend([f"   {description}", ""])
 
@@ -307,7 +300,7 @@ def _format_option_signature(opt: click.Option) -> str:
         Comma-separated option signature string.
     """
     metavar: str | None = None
-    if not opt.is_flag and not opt.count:
+    if not opt.is_flag:
         raw_meta = opt.metavar or (opt.name or "value").replace("_", "-")
         metavar = raw_meta.strip("<[{(>$]})").lower()
 
@@ -376,24 +369,8 @@ def _format_default(opt: click.Option) -> str | None:
     return None
 
 
-def _clean_text(text: str) -> str:
-    """Strip Rich console tags and normalize whitespace while preserving paragraphs.
-
-    Args:
-        text: Raw help text.
-
-    Returns:
-        Normalized multi-paragraph text.
-    """
-    stripped = _RICH_TAG_PATTERN.sub("", text).strip()
-    paragraphs = [
-        " ".join(line.strip() for line in block.splitlines() if line.strip()) for block in stripped.split("\n\n")
-    ]
-    return "\n\n".join(p for p in paragraphs if p)
-
-
-def _clean_single_line(text: str) -> str:
-    """Strip Rich console tags and collapse newlines into a single line.
+def _clean_whitespace(text: str) -> str:
+    """Collapse internal whitespace and newlines into a single line.
 
     Args:
         text: Raw help text.
@@ -401,7 +378,7 @@ def _clean_single_line(text: str) -> str:
     Returns:
         Single-line description text.
     """
-    return " ".join(_clean_text(text).split())
+    return " ".join(text.split())
 
 
 if __name__ == "__main__":
