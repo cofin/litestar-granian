@@ -69,7 +69,7 @@ zuvloop = ["granian[zuvloop]>=3.0.0"]
 ######################
 [build-system]
 build-backend = "hatchling.build"
-requires = ["hatchling", "setuptools"]
+requires = ["hatchling"]
 
 [tool.hatch.build.targets.sdist]
 dev-mode-dirs = ["."]
@@ -93,15 +93,7 @@ dev = [
   "mypy",
   "ruff",
   "slotscheck",
-  "pylint",
   "pyright",
-  "types-setuptools",
-  "types-decorator",
-  "types-pyyaml",
-  "types-Pygments",
-  "types-Pillow",
-  "types-colorama",
-  "types-pytz",
   # - Testing
   "litestar[testing]>=2.25.0",
   "structlog>=26.1.0",
@@ -111,9 +103,7 @@ dev = [
   "pytest",
   "pytest-timeout",
   "pytest-cov",
-  "pytest-mock",
   "pytest-sugar",
-  "pytest-click",
   "pytest-xdist",
 ]
 doc = [
@@ -124,11 +114,6 @@ doc = [
   "sphinx-design>=0.6.0",
   "sphinxcontrib-mermaid>=1.0.0",
   "types-docutils",
-]
-benchmark = [
-  "httpx[http2]",
-  "psutil",
-  "websockets",
 ]
 
 #####################
@@ -185,28 +170,6 @@ source = ["litestar_granian"]
 #####################
 
 [tool.ruff]
-exclude = [
-  ".bzr",
-  ".direnv",
-  ".eggs",
-  ".git",
-  ".hg",
-  ".mypy_cache",
-  ".nox",
-  ".pants.d",
-  ".ruff_cache",
-  ".svn",
-  ".tox",
-  ".venv",
-  "__pypackages__",
-  "_build",
-  "buck-out",
-  "build",
-  "dist",
-  "node_modules",
-  "venv",
-  '__pycache__',
-]
 fix = true
 line-length = 120
 lint.fixable = ["ALL"]
@@ -246,11 +209,9 @@ lint.ignore = [
   "function-call-in-default-argument",    #  flake8-bugbear - Do not perform function call `Parameter` in argument defaultsRuff(B008)
   "mutable-class-default",  # ruff - mutable class attributes should be annotated with `typing.ClassVar`
   "any-type",  # ruff - Dynamically typed expressions (typing.Any) are disallowed
-  "too-many-arguments", # ruff - Too many arguments to function call
   "magic-value-comparison", # Magic value used in comparison
   "boolean-type-hint-positional-argument",  # Boolean typed positional argument in function definition
   "boolean-default-value-positional-argument",  # Boolean default positional argument in function definition
-  "boolean-positional-value-in-call",  # Boolean Boolean default positional argument in function definition
   "unused-method-argument",  # Unused method argument
   "unused-function-argument",  # Unused function argument
   "missing-todo-author",
@@ -262,11 +223,7 @@ lint.ignore = [
   "private-member-access",
   "pytest-parametrize-values-wrong-type",
   'subprocess-without-shell-equals-true',
-  "line-too-long",    # pycodestyle line too long, handled by black
-  "redefined-loop-name", # pylint - for loop variable overwritten by assignment target
-  "any-type",
   "FBT",
-  "too-many-arguments", # too many arguments
   "import-outside-top-level", # imports should be at the top-level of a file
   "PT",
   "TD",

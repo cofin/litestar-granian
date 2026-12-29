@@ -28,8 +28,8 @@ class ReloadPatternFilter(DefaultFilter):
     ) -> None:
         raw_includes = includes if includes is not None else self.include_patterns
         raw_excludes = excludes if excludes is not None else self.exclude_patterns
-        configured_includes = tuple(pattern for pattern in raw_includes if pattern)
-        configured_excludes = tuple(pattern for pattern in raw_excludes if pattern)
+        configured_includes = tuple(raw_includes)
+        configured_excludes = tuple(raw_excludes)
         default_includes = () if "*.py" in configured_excludes else ("*.py",)
         self._includes = tuple(dict.fromkeys((*default_includes, *configured_includes)))
         default_excludes = (".*", ".py[cod]", ".sw.*", "~*")
