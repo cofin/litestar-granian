@@ -915,7 +915,7 @@ cli = [
 
 [[package]]
 name = "litestar-granian"
-version = "0.18.0"
+version = "0.18.1"
 source = { editable = "." }
 dependencies = [
     { name = "granian", extra = ["all"] },
@@ -981,10 +981,10 @@ doc = [
 
 [package.metadata]
 requires-dist = [
-    { name = "granian", extras = ["all"], specifier = ">=2.8.10" },
-    { name = "granian", extras = ["rloop"], marker = "extra == 'rloop'", specifier = ">=2.8.10" },
-    { name = "granian", extras = ["uvloop"], marker = "extra == 'uvloop'", specifier = ">=2.8.10" },
-    { name = "granian", extras = ["winloop"], marker = "extra == 'winloop'", specifier = ">=2.8.10" },
+    { name = "granian", extras = ["all"], specifier = ">=2.8.10,<3" },
+    { name = "granian", extras = ["rloop"], marker = "extra == 'rloop'", specifier = ">=2.8.10,<3" },
+    { name = "granian", extras = ["uvloop"], marker = "extra == 'uvloop'", specifier = ">=2.8.10,<3" },
+    { name = "granian", extras = ["winloop"], marker = "extra == 'winloop'", specifier = ">=2.8.10,<3" },
     { name = "litestar", specifier = ">=2.25.0" },
     { name = "litestar", extras = ["cli"], marker = "extra == 'cli'", specifier = ">=2.25.0" },
     { name = "rich", specifier = ">=13.0.0" },
