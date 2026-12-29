@@ -3,6 +3,32 @@ Changelog
 
 All notable changes to ``litestar-granian`` are documented in this file.
 
+0.19.0
+------
+
+Added
+~~~~~
+
+- Added Granian ``3.0`` support (``granian[all]>=3.0.0``) and the ``zuvloop`` optional event-loop extra (`#99 <https://github.com/cofin/litestar-granian/pull/99>`_).
+- Added ``--py-runtime`` (``asyncio``, ``trio``, ``tonio``, and ``tonio-colored``), ``--py-runtime-threads``, ``--backpressure-timeout``, ``--backpressure-response``, and repeatable ``--ssl-ciphers`` CLI options with ``GRANIAN_*`` environment variable support and TLS 1.3 cipher validation (`#99 <https://github.com/cofin/litestar-granian/pull/99>`_).
+- Enabled ``--ws`` forwarding under ``--http 2`` for WebSockets over HTTP/2 (`#99 <https://github.com/cofin/litestar-granian/pull/99>`_).
+
+Changed
+~~~~~~~
+
+- Migrated documentation from Zensical to Sphinx with the Shibuya theme, reStructuredText sources, grouped native ``.. option::`` CLI reference generation, doctree-based ``llms.txt`` and ``llms-full.txt`` exports, and trailing-slash redirect stubs (`#98 <https://github.com/cofin/litestar-granian/pull/98>`_).
+- Updated ``--backpressure`` help text and documentation to reflect Granian ``3.0``'s per-worker request queue (`#99 <https://github.com/cofin/litestar-granian/pull/99>`_).
+
+Removed
+~~~~~~~
+
+- Removed ``--task-impl`` to match Granian ``3.0``, the retired ``v0.16`` no-op compatibility switches (``--in-subprocess``, ``--no-subprocess``, ``--use-litestar-logger``, and ``--no-litestar-logger``), and non-ASGI threadpool flags (``--blocking-threads`` and ``--blocking-threads-idle-timeout``) (`#99 <https://github.com/cofin/litestar-granian/pull/99>`_).
+
+Fixed
+~~~~~
+
+- Omitted ``--workers-kill-timeout`` from Granian child arguments on free-threaded Python builds where Granian raises ``ConfigurationError``, while preserving the parent supervisor hard-shutdown deadline (`#99 <https://github.com/cofin/litestar-granian/pull/99>`_).
+
 0.18.1
 ------
 

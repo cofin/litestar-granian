@@ -45,7 +45,7 @@ maintainers = [{ name = "Litestar Developers", email = "hello@litestar.dev" }]
 name = "litestar-granian"
 readme = "README.md"
 requires-python = ">=3.11"
-version = "0.18.1"
+version = "0.19.0"
 
 [project.urls]
 Changelog = "https://cofin.github.io/litestar-granian/changelog.html"
@@ -363,7 +363,7 @@ module = "tests.*"
 allow_dirty = true
 commit = false
 commit_args = "--no-verify"
-current_version = "0.18.1"
+current_version = "0.19.0"
 ignore_missing_files = false
 ignore_missing_version = false
 message = "chore(release): bump to v{new_version}"
