@@ -13,7 +13,7 @@
 [![License](https://img.shields.io/pypi/l/litestar-granian)](https://github.com/cofin/litestar-granian/blob/main/LICENSE)
 [![Docs](https://img.shields.io/badge/docs-litestar--granian-1d4ed8)](https://cofin.github.io/litestar-granian/)
 
-[Documentation](https://cofin.github.io/litestar-granian/) · [Quickstart](https://cofin.github.io/litestar-granian/getting-started/quickstart/) · [Configuration](https://cofin.github.io/litestar-granian/guides/configuration/) · [Deployment](https://cofin.github.io/litestar-granian/guides/deployment/) · [CLI Reference](https://cofin.github.io/litestar-granian/reference/cli/) · [Plugin API](https://cofin.github.io/litestar-granian/reference/plugin/)
+[Documentation](https://cofin.github.io/litestar-granian/) · [Quickstart](https://cofin.github.io/litestar-granian/getting-started/quickstart.html) · [Configuration](https://cofin.github.io/litestar-granian/guides/configuration.html) · [Deployment](https://cofin.github.io/litestar-granian/guides/deployment.html) · [CLI Reference](https://cofin.github.io/litestar-granian/reference/cli.html) · [Plugin API](https://cofin.github.io/litestar-granian/reference/plugin.html)
 
 </div>
 
@@ -75,13 +75,13 @@ litestar --app example:app run
 
 ## Documentation
 
-- **[Getting Started & Quickstart](https://cofin.github.io/litestar-granian/getting-started/quickstart/)** — installation, first server run, and `v0.16` migration notes.
-- **[Configuration & Runtime](https://cofin.github.io/litestar-granian/guides/configuration/)** — bindings, workers, runtime threads, HTTP/2, reload, and event loops.
-- **[Logging & Metrics](https://cofin.github.io/litestar-granian/guides/logging-and-metrics/)** — automatic formatter matching, custom log configs, and Prometheus metrics.
-- **[Static Files](https://cofin.github.io/litestar-granian/guides/static-files/)** — native Rust static asset mounts and SPA index rewrites.
-- **[Deployment & TLS](https://cofin.github.io/litestar-granian/guides/deployment/)** — signal handling, container deployments, UNIX domain sockets, TLS, and mTLS.
+- **[Getting Started & Quickstart](https://cofin.github.io/litestar-granian/getting-started/quickstart.html)** — installation, first server run, and `v0.16` migration notes.
+- **[Configuration & Runtime](https://cofin.github.io/litestar-granian/guides/configuration.html)** — bindings, workers, runtime threads, HTTP/2, reload, and event loops.
+- **[Logging & Metrics](https://cofin.github.io/litestar-granian/guides/logging-and-metrics.html)** — automatic formatter matching, custom log configs, and Prometheus metrics.
+- **[Static Files](https://cofin.github.io/litestar-granian/guides/static-files.html)** — native Rust static asset mounts and SPA index rewrites.
+- **[Deployment & TLS](https://cofin.github.io/litestar-granian/guides/deployment.html)** — signal handling, container deployments, UNIX domain sockets, TLS, and mTLS.
 - **[API & CLI Reference](https://cofin.github.io/litestar-granian/reference/)** — `GranianPlugin` API, `litestar run` CLI options, and compatibility notes.
 
 ## Contributing & License
 
-Contributions are welcome; see the [Contribution Guide](https://cofin.github.io/litestar-granian/contribution-guide/) for local environment setup, testing, and release workflow. Distributed under the [MIT License](https://github.com/cofin/litestar-granian/blob/main/LICENSE).
+Contributions are welcome; see the [Contribution Guide](https://cofin.github.io/litestar-granian/contribution-guide.html) for local environment setup, testing, and release workflow. Distributed under the [MIT License](https://github.com/cofin/litestar-granian/blob/main/LICENSE).

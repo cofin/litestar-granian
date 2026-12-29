@@ -41,15 +41,17 @@ keywords = [
   "websockets",
 ]
 license = { text = "MIT" }
+maintainers = [{ name = "Litestar Developers", email = "hello@litestar.dev" }]
 name = "litestar-granian"
 readme = "README.md"
 requires-python = ">=3.11"
 version = "0.18.1"
 
 [project.urls]
-Changelog = "https://cofin.github.io/litestar-granian/changelog/"
-Discord = "https://discord.gg/X3FJqy8d2j"
+Changelog = "https://cofin.github.io/litestar-granian/changelog.html"
+Discord = "https://discord.gg/litestar"
 Documentation = "https://cofin.github.io/litestar-granian/"
+Funding = "https://github.com/sponsors/litestar-org"
 Homepage = "https://cofin.github.io/litestar-granian/"
 Issues = "https://github.com/cofin/litestar-granian/issues"
 Source = "https://github.com/cofin/litestar-granian"
@@ -114,10 +116,13 @@ dev = [
   "pytest-xdist",
 ]
 doc = [
-  "zensical>=0.0.71",
-  "mkdocstrings-python>=2.0.1",
-  "pymdown-extensions>=10.16",
-  "ruff>=0.15.0",
+  "shibuya>=2026.7.12",
+  "sphinx>=8.1.0",
+  "sphinx-autobuild>=2024.10.3",
+  "sphinx-copybutton>=0.5.2",
+  "sphinx-design>=0.6.0",
+  "sphinxcontrib-mermaid>=1.0.0",
+  "types-docutils",
 ]
 benchmark = [
   "httpx[http2]",
@@ -129,7 +134,7 @@ benchmark = [
 #    Testing        #
 #####################
 [tool.pytest.ini_options]
-addopts = "-ra -q --doctest-glob='*.md'"
+addopts = "-ra -q"
 filterwarnings = [
   "ignore::DeprecationWarning:pkg_resources.*",
   "ignore::DeprecationWarning:xdist.*",
@@ -346,7 +351,7 @@ warn_return_any = true
 warn_unreachable = true
 warn_unused_configs = true
 warn_unused_ignores = true
-packages = "litestar_granian,tests,tools.docs"
+packages = "litestar_granian,tests,tools.docs,tools.sphinx_ext"
 
 [[tool.mypy.overrides]]
 disable_error_code = "attr-defined"

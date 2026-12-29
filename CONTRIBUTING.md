@@ -18,8 +18,8 @@
 7. Push the changes to your fork.
 8. Open a [pull request](https://docs.github.com/en/pull-requests) with a descriptive Conventional Commit title indicating what it changes.
 
-!!! tip
-    Pull requests and commits must follow the [Conventional Commits](https://www.conventionalcommits.org) specification.
+> [!TIP]
+> Pull requests and commits must follow the [Conventional Commits](https://www.conventionalcommits.org) specification.
 
 ## Guidelines for Writing Code
 
@@ -35,11 +35,11 @@ Runtime changes should cover both focused command-building behavior and real sub
 
 ## Project Documentation
 
-The documentation lives in the `docs/` directory and is built with [Zensical](https://zensical.org/) and [`mkdocstrings-python`](https://mkdocstrings.github.io/python/).
+The documentation lives in the `docs/` directory and is built with [Sphinx](https://www.sphinx-doc.org/) and the [Shibuya](https://shibuya.lepture.com/) theme from reStructuredText sources.
 
 ### Running the Docs Locally
 
-Serve the documentation locally with `make docs-serve` or build and verify all documentation artifacts with `make docs`.
+Serve the documentation locally with `make docs-serve`, validate external links with `make docs-linkcheck`, or build and verify all documentation artifacts with `make docs`.
 
 ## Creating a New Release
 

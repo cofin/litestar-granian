@@ -1,0 +1,61 @@
+Compatibility & Behaviour
+=========================
+
+Package Requirements
+--------------------
+
+``litestar-granian`` requires Python ``>= 3.11``, Litestar ``>= 2.25.0``
+(including Litestar 3.0), and Granian ``>= 2.8.10, < 3``. Its public runtime API
+exports:
+
+- :class:`litestar_granian.GranianPlugin`
+- :data:`litestar_granian.__project__`
+- :data:`litestar_granian.__version__`
+
+CLI Aliases
+-----------
+
+The plugin owns Litestar's ``run`` compatibility surface. It preserves Litestar
+option aliases when they describe the same setting and forwards Granian-native
+option names to the child process group.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 55 45
+
+   * - Litestar-Compatible or Plugin Alias
+     - Granian Setting
+   * - :option:`--web-concurrency <litestar run --web-concurrency>` or :option:`--wc <litestar run --wc>`
+     - :option:`--workers <litestar run --workers>`
+   * - :option:`--unix-domain-socket <litestar run --unix-domain-socket>`
+     - :option:`--uds <litestar run --uds>`
+   * - :option:`--ssl-certfile <litestar run --ssl-certfile>`
+     - :option:`--ssl-certificate <litestar run --ssl-certificate>`
+   * - :option:`--reload-dir <litestar run --reload-dir>`
+     - :option:`--reload-paths <litestar run --reload-paths>`
+   * - :option:`--granian-access-log <litestar run --granian-access-log>` or :option:`--granian-no-access-log <litestar run --granian-no-access-log>`
+     - :option:`--access-log <litestar run --access-log>` or :option:`--no-access-log <litestar run --no-access-log>`
+   * - :option:`--granian-access-log-fmt <litestar run --granian-access-log-fmt>`
+     - :option:`--access-log-fmt <litestar run --access-log-fmt>`
+
+Environment Precedence
+----------------------
+
+Shared settings accept both environment variable namespaces. An explicit
+command-line flag always wins; otherwise ``LITESTAR_*`` takes precedence over the
+equivalent ``GRANIAN_*`` variable. For example, ``LITESTAR_PORT`` takes
+precedence over ``GRANIAN_PORT``.
+
+The generated :doc:`cli` lists the accepted environment variables alongside each
+option.
+
+Optional Extras
+---------------
+
+The base package installs ``rich`` and ``rich-click`` so ``litestar run`` works
+on both Litestar 2.25+ and Litestar 3.0 without pulling in ``uvicorn`` or
+optional event loops. The ``cli`` extra installs ``litestar[cli]`` when full
+Litestar CLI extras are needed, and the ``rloop``, ``uvloop``, and ``winloop``
+extras install the matching Granian event-loop integration. Install only the
+loop being validated and pass its explicit :option:`--loop <litestar run --loop>`
+value when testing it. ``--loop auto`` remains the default.
