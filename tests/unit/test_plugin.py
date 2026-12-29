@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-from copy import deepcopy
+import logging
 from typing import Literal
-from unittest.mock import MagicMock
 
 import pytest
 from click import Group
 from litestar import Litestar
 from litestar.cli.commands.core import _server_lifespan  # pyright: ignore[reportPrivateUsage]
 from litestar.config.app import AppConfig
-from litestar.logging import LoggingConfig
 from litestar.plugins import CLIPlugin, InitPlugin
 
 from litestar_granian.cli import run_command
@@ -60,13 +58,13 @@ def test_plugin_rejects_invalid_static_configuration() -> None:
 
 
 def test_on_app_init_does_not_mutate_or_eagerly_configure_logging() -> None:
-    logging_config = LoggingConfig(loggers={})
-    before = deepcopy(logging_config)
-    logging_config.configure = MagicMock()  # type: ignore[method-assign]
-    app_config = AppConfig(logging_config=logging_config)
+    logger = logging.getLogger("litestar")
+    before_handlers = tuple(logger.handlers)
+    before_propagate = logger.propagate
+    app_config = AppConfig()
 
     result = GranianPlugin().on_app_init(app_config)
 
     assert result is app_config
-    assert logging_config.loggers == before.loggers
-    logging_config.configure.assert_not_called()
+    assert tuple(logger.handlers) == before_handlers
+    assert logger.propagate == before_propagate

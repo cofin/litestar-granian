@@ -22,8 +22,10 @@ classifiers = [
   "Intended Audience :: System Administrators",
 ]
 dependencies = [
-  "litestar>=2.19.0",
-  "granian[all]>=2.8.5",
+  "litestar>=2.25.0",
+  "granian[all]>=2.8.10",
+  "rich>=13.0.0",
+  "rich-click>=1.9",
 ]
 description = "Granian HTTP and WebSocket server plugin for Litestar applications."
 keywords = [
@@ -54,9 +56,10 @@ Source = "https://github.com/cofin/litestar-granian"
 
 
 [project.optional-dependencies]
-rloop = ["granian[rloop]>=2.8.5"]
-uvloop = ["granian[uvloop]>=2.8.5"]
-winloop = ["granian[winloop]>=2.8.5"]
+cli = ["litestar[cli]>=2.25.0"]
+rloop = ["granian[rloop]>=2.8.10"]
+uvloop = ["granian[uvloop]>=2.8.10"]
+winloop = ["granian[winloop]>=2.8.10"]
 
 ######################
 # Build & Versioning #
@@ -90,7 +93,6 @@ dev = [
   "pylint",
   "pyright",
   "types-setuptools",
-  "types-click",
   "types-decorator",
   "types-pyyaml",
   "types-Pygments",
@@ -98,6 +100,7 @@ dev = [
   "types-colorama",
   "types-pytz",
   # - Testing
+  "litestar[testing]>=2.25.0",
   "structlog>=26.1.0",
   "anyio",
   "websockets",

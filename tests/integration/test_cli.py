@@ -137,20 +137,25 @@ def test_metrics_warning_is_suppressed_for_litestar_prometheus(
 
 
 @pytest.mark.parametrize(
-    ("component_name", "component_module"),
+    ("component_name", "component_module", "direct_middleware"),
     [
-        ("PrometheusMiddleware", "litestar.plugins.prometheus.middleware"),
-        ("PrometheusPlugin", "litestar.contrib.prometheus.plugin"),
+        ("PrometheusMiddleware", "litestar.plugins.prometheus.middleware", False),
+        ("PrometheusMiddleware", "litestar.plugins.prometheus.middleware", True),
+        ("PrometheusPlugin", "litestar.plugins.prometheus.plugin", False),
     ],
 )
-def test_litestar_prometheus_detection(component_name: str, component_module: str) -> None:
+def test_litestar_prometheus_detection(
+    component_name: str,
+    component_module: str,
+    direct_middleware: bool,
+) -> None:
     component_type = type(component_name, (), {"__module__": component_module})
     component = component_type()
-    app: Any = (
-        SimpleNamespace(middleware=[SimpleNamespace(middleware=component_type)], plugins=[])
-        if component_name == "PrometheusMiddleware"
-        else SimpleNamespace(middleware=[], plugins=[component])
-    )
+    if component_name == "PrometheusMiddleware":
+        entry: Any = component if direct_middleware else SimpleNamespace(middleware=component_type)
+        app: Any = SimpleNamespace(middleware=[entry], plugins=[])
+    else:
+        app = SimpleNamespace(middleware=[], plugins=[component])
 
     assert cli._has_litestar_prometheus_instrumentation(app)
 
@@ -293,6 +298,47 @@ def test_debug_matches_litestar_run_and_restores_parent_environment(
     assert result.exit_code == 0, result.output
     assert observed == {"debug_env": "1", "debug": True}
     assert "LITESTAR_DEBUG" not in os.environ
+
+
+def test_readonly_debug_property_is_not_mutated_and_warns_when_precreated(
+    runner: CliRunner,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class ReadOnlyApp:
+        def __init__(self) -> None:
+            self._debug = False
+            self.pdb_on_exception = False
+            self.middleware: list[object] = []
+            self.plugins: list[object] = []
+
+        @property
+        def debug(self) -> bool:
+            return self._debug
+
+    app = ReadOnlyApp()
+    env = SimpleNamespace(app=app, app_path="app:app", is_app_factory=False, cwd=None)
+    observed: dict[str, str | None] = {}
+
+    def run_supervised(*_args: object, **_kwargs: object) -> int:
+        observed["force_debug"] = os.getenv("LITESTAR_FORCE_DEBUG")
+        observed["force_pdb"] = os.getenv("LITESTAR_FORCE_PDB")
+        return 0
+
+    monkeypatch.setattr(cli, "_run_supervised", run_supervised)
+    monkeypatch.setattr(
+        cli, "_build_granian_command", lambda *_a, **_kw: SimpleNamespace(argv=[], cleanup=lambda: None)
+    )
+    result = runner.invoke(cli.run_command, ["--debug", "--pdb"], obj=env)
+
+    assert result.exit_code == 0, result.output
+    assert app.debug is False
+    assert app.pdb_on_exception is False
+    assert observed == {"force_debug": "1", "force_pdb": "1"}
+    normalized = _plain_output(result.output)
+    assert "'--debug' has no effect" in normalized
+    assert "'--pdb' has no effect" in normalized
+    assert "LITESTAR_FORCE_DEBUG" not in os.environ
+    assert "LITESTAR_FORCE_PDB" not in os.environ
 
 
 def test_nonzero_supervisor_exit_code_propagates_to_cli(
@@ -640,21 +686,31 @@ def test_build_options_match_the_declared_command_parameters(
     assert observed["ssl_keyfile"] == keyfile
 
 
-@pytest.mark.parametrize(("quiet_console", "is_printed"), [("1", False), ("", True)])
+@pytest.mark.parametrize(
+    ("args", "env", "is_printed"),
+    [
+        ([], {"LITESTAR_QUIET_CONSOLE": "1"}, False),
+        ([], {"LITESTAR_QUIET_CONSOLE": ""}, True),
+        ([], {"LITESTAR_QUIET_CONSOLE": "0"}, True),
+        (["-q"], {}, False),
+        (["--quiet-console"], {}, False),
+    ],
+)
 def test_quiet_console_controls_the_workers_stopped_notice(
     runner: CliRunner,
     root_command: LitestarGroup,
     app_file: Path,
     monkeypatch: pytest.MonkeyPatch,
-    quiet_console: str,
+    args: list[str],
+    env: dict[str, str],
     is_printed: bool,
 ) -> None:
     monkeypatch.setattr(cli, "_run_supervised", MagicMock(return_value=0))
 
     result = runner.invoke(
         root_command,
-        ["--app", f"{app_file.stem}:app", "run"],
-        env={"LITESTAR_QUIET_CONSOLE": quiet_console},
+        ["--app", f"{app_file.stem}:app", "run", *args],
+        env=env,
     )
 
     assert result.exit_code == 0, result.output

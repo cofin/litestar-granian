@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from click import UsageError
+from click.core import ParameterSource
 from click.exceptions import Exit
 from granian.cli import Duration, OctalIntType, _pretty_print_default
 from granian.cli import EnumType as GranianEnumType
@@ -37,7 +38,7 @@ try:
 except ImportError:
     from click import Command, Context, IntRange, Option, command  # type: ignore[no-redef]
     from click import Path as ClickPath
-    from click import option as click_option  # type: ignore[assignment]
+    from click import option as click_option
 
 if TYPE_CHECKING:
     from litestar import Litestar
@@ -65,6 +66,7 @@ _GRANIAN_ENV_OVERRIDES = {
 _OPTIONS_WITHOUT_GRANIAN_ENV = {
     "--debug",
     "--use-pdb",
+    "--quiet-console",
     "--create-self-signed-cert",
     "--file-descriptor",
     "--reload-include",
@@ -75,7 +77,7 @@ _OPTIONS_WITHOUT_GRANIAN_ENV = {
 
 
 def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> Callable[[FC], FC]:
-    """Create an option with Litestar-first and Granian-fallback environment support."""  # ruff: ignore[docstring-missing-returns]
+    """Create an option with Litestar-first and Granian-fallback environment support."""  # ruff: ignore[missing-docstring-returns-section]
     attrs["show_envvar"] = True
     if "default" in attrs:
         attrs["show_default"] = _pretty_print_default(attrs["default"])
@@ -113,7 +115,7 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     "--reload-dir",
     "--reload-paths",
     "reload_paths",
-    type=CommaSplittedPath(  # type: ignore[type-var]
+    type=CommaSplittedPath(
         exists=True,
         file_okay=True,
         dir_okay=True,
@@ -186,16 +188,24 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     envvar="LITESTAR_PDB",
 )
 @option(
+    "-q",
+    "--quiet-console",
+    is_flag=True,
+    default=False,
+    help="Suppress formatted console output (useful for non-TTY environments, logs, and CI/CD)",
+    envvar="LITESTAR_QUIET_CONSOLE",
+)
+@option(
     "--ssl-certfile",
     "--ssl-certificate",
     "ssl_certificate",
-    type=ClickPath(file_okay=True, exists=False, dir_okay=False, readable=True, path_type=Path),  # type: ignore[type-var]
+    type=ClickPath(file_okay=True, exists=False, dir_okay=False, readable=True, path_type=Path),
     help="SSL certificate file (Granian alias: --ssl-certificate)",
     envvar="LITESTAR_SSL_CERT_PATH",
 )
 @option(
     "--ssl-keyfile",
-    type=ClickPath(file_okay=True, exists=False, dir_okay=False, readable=True, path_type=Path),  # type: ignore[type-var]
+    type=ClickPath(file_okay=True, exists=False, dir_okay=False, readable=True, path_type=Path),
     help="SSL private key file (PKCS#8 format only)",
     envvar="LITESTAR_SSL_KEY_PATH",
 )
@@ -360,12 +370,12 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
 )
 @option(
     "--ssl-ca",
-    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),  # type: ignore[type-var]
+    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),
     help="Root SSL certificate file for client verification",
 )
 @option(
     "--ssl-crl",
-    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),  # type: ignore[type-var]
+    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),
     multiple=True,
     help="SSL CRL file(s)",
 )
@@ -428,7 +438,7 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
 )
 @option(
     "--reload-ignore-paths",
-    type=ClickPath(exists=False, path_type=Path),  # type: ignore[type-var]
+    type=ClickPath(exists=False, path_type=Path),
     multiple=True,
     help="Absolute paths to ignore changes for",
 )
@@ -446,7 +456,7 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
 @option("--process-name", help="Set a custom name for Granian processes")
 @option(
     "--pid-file",
-    type=ClickPath(exists=False, file_okay=True, dir_okay=False, writable=True, path_type=Path),  # type: ignore[type-var]
+    type=ClickPath(exists=False, file_okay=True, dir_okay=False, writable=True, path_type=Path),
     help="A path to write the PID file to",
 )
 @option("--ws/--no-ws", "ws_enabled", default=True, help="Enable or disable WebSocket handling")
@@ -460,7 +470,7 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
 )
 @option(
     "--static-path-mount",
-    type=ClickPath(exists=True, file_okay=False, dir_okay=True, readable=True, path_type=Path),  # type: ignore[type-var]
+    type=ClickPath(exists=True, file_okay=False, dir_okay=True, readable=True, path_type=Path),
     multiple=True,
     help=(
         "Directory path for Granian to serve static files from. Repeat for multi-mount; "
@@ -485,18 +495,18 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
 )
 @option(
     "--working-dir",
-    type=ClickPath(exists=True, file_okay=False, dir_okay=True, readable=True, path_type=Path),  # type: ignore[type-var]
+    type=ClickPath(exists=True, file_okay=False, dir_okay=True, readable=True, path_type=Path),
     help="Working directory to use when starting Granian workers.",
 )
 @option(
     "--env-files",
-    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),  # type: ignore[type-var]
+    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),
     multiple=True,
     help="One or more dotenv files to load before starting workers (repeatable).",
 )
 @option(
     "--log-config",
-    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),  # type: ignore[type-var]
+    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),
     help="Explicit Granian JSON dictConfig; completely overrides automatic formatter matching",
 )
 @option(
@@ -593,6 +603,7 @@ def run_command(
     ws_enabled: bool,
     debug: bool,
     pdb: bool,
+    quiet_console: bool,
     in_subprocess: bool | None,
     use_litestar_logger: bool | None,
     working_dir: Path | None,
@@ -609,7 +620,7 @@ def run_command(
     The Litestar parent owns server lifespans and signal forwarding. One fresh
     Granian child group owns ASGI workers and returns its normalized exit
     status to this command.
-    """  # ruff: ignore[docstring-missing-exception]
+    """  # ruff: ignore[undocumented-raised-exception]
     reload_include = tuple(pattern for pattern in reload_include if pattern)
     reload_exclude = tuple(pattern for pattern in reload_exclude if pattern)
     reload = reload or bool(reload_paths) or bool(reload_include) or bool(reload_exclude)
@@ -632,15 +643,18 @@ def run_command(
     with ExitStack() as run_env_stack:
         if debug:
             _export_environment(run_env_stack, "LITESTAR_DEBUG", "1")
+            if ctx.get_parameter_source("debug") is ParameterSource.COMMANDLINE:
+                _export_environment(run_env_stack, "LITESTAR_FORCE_DEBUG", "1")
         if pdb:
             _export_environment(run_env_stack, "LITESTAR_PDB", "1")
+            if ctx.get_parameter_source("pdb") is ParameterSource.COMMANDLINE:
+                _export_environment(run_env_stack, "LITESTAR_FORCE_PDB", "1")
+        if quiet_console:
+            _export_environment(run_env_stack, "LITESTAR_QUIET_CONSOLE", "1")
         if callable(ctx.obj):
             ctx.obj = ctx.obj()
         env: LitestarEnv = ctx.obj
-        if debug:
-            env.app.debug = True
-        if pdb:
-            env.app.pdb_on_exception = True
+        _apply_runtime_debug_flags(env.app, ctx=ctx, debug=debug, pdb=pdb)
 
         _warn_if_only_granian_metrics(env.app, metrics_enabled=metrics_enabled)
 
@@ -653,7 +667,6 @@ def run_command(
             ssl_certificate = Path(certificate_path)
             ssl_keyfile = Path(keyfile_path)
 
-        quiet_console = bool(os.getenv("LITESTAR_QUIET_CONSOLE"))
         if not quiet_console and isatty():
             console.rule("Starting [blue]Granian[/] supervisor", align="left")
             show_app_info(env.app)
@@ -814,11 +827,39 @@ def _has_litestar_prometheus_instrumentation(app: "Litestar") -> bool:
     return any(_is_litestar_prometheus_type(plugin, {"PrometheusPlugin"}) for plugin in app.plugins)
 
 
+def _apply_runtime_debug_flags(
+    app: "Litestar",
+    *,
+    ctx: Context,
+    debug: bool,
+    pdb: bool,
+) -> None:
+    debug_descriptor = getattr(type(app), "debug", None)
+    is_debug_writable = not isinstance(debug_descriptor, property) or debug_descriptor.fset is not None
+    if is_debug_writable:
+        if debug and not app.debug:
+            if isinstance(debug_descriptor, property) and debug_descriptor.fset is not None:
+                debug_descriptor.fset(app, True)
+            else:
+                setattr(app, "debug", True)
+        if pdb and not app.pdb_on_exception:
+            app.pdb_on_exception = True
+        return
+
+    for option_name, param_name, enabled in (
+        ("--debug", "debug", app.debug),
+        ("--pdb", "pdb", app.pdb_on_exception),
+    ):
+        if not enabled and ctx.get_parameter_source(param_name) is ParameterSource.COMMANDLINE:
+            console.print(
+                f"[yellow]'{option_name}' has no effect: the application was created before it could be applied[/]"
+            )
+
+
 def _is_litestar_prometheus_type(value: object, names: set[str]) -> bool:
     value_type = value if isinstance(value, type) else type(value)
     return any(
-        base.__name__ in names
-        and base.__module__.startswith(("litestar.plugins.prometheus", "litestar.contrib.prometheus"))
+        base.__name__ in names and base.__module__.startswith("litestar.plugins.prometheus")
         for base in value_type.__mro__
     )
 

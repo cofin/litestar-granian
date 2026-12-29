@@ -23,6 +23,8 @@ _WINDOWS_PROCESS_TABLE_SCRIPT = (
     "ConvertTo-Csv -NoTypeInformation"
 )
 _WINDOWS_CREATION_TICKS: dict[int, int] = {}
+_monotonic = time.monotonic
+_sleep = time.sleep
 
 
 def free_port() -> int:
@@ -179,7 +181,7 @@ def terminate_process_group(process: subprocess.Popen[str]) -> None:
 def _wait_for_windows_descendants_to_exit(pids: set[int], *, parent_pid: int | None = None) -> None:
     """Wait until all tracked Windows descendants exit, accounting for PID reuse."""
     tracked_pids = set(pids)
-    deadline = time.monotonic() + 5
+    deadline = _monotonic() + 5
     remaining: list[int] = []
     while True:
         table = _windows_process_table()
@@ -188,9 +190,9 @@ def _wait_for_windows_descendants_to_exit(pids: set[int], *, parent_pid: int | N
             _record_windows_creation_ticks(table, current_children)
             tracked_pids.update(current_children)
         remaining = sorted(pid for pid in tracked_pids if _windows_pid_matches(table, pid))
-        if not remaining or time.monotonic() >= deadline:
+        if not remaining or _monotonic() >= deadline:
             break
-        time.sleep(0.05)
+        _sleep(0.05)
     if remaining:
         message = f"Granian descendants did not exit: {remaining}"
         raise AssertionError(message)

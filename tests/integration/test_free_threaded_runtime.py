@@ -47,6 +47,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import logging.config
 import os
 import threading
 import time
@@ -55,7 +56,6 @@ from contextvars import ContextVar
 from pathlib import Path
 
 from litestar import Litestar, WebSocket, get, websocket
-from litestar.logging import LoggingConfig
 from litestar.plugins import CLIPlugin
 
 from litestar_granian import GranianPlugin
@@ -138,21 +138,23 @@ async def echo(socket: WebSocket) -> None:
     await socket.close()
 
 
-logging_config = LoggingConfig(
-    formatters={"stress": {"()": RequestJSONFormatter}},
-    handlers={"stress": {"class": "logging.StreamHandler", "formatter": "stress", "stream": "ext://sys.stdout"}},
-    loggers={
-        "litestar": {"level": "INFO", "handlers": ["stress"], "propagate": False},
-        "stress": {"level": "INFO", "handlers": ["stress"], "propagate": False},
-    },
-)
-
 app = Litestar(
     route_handlers=[work, echo],
     plugins=[GranianPlugin(), ParentLifespanRecorder()],
-    logging_config=logging_config,
     on_startup=[startup],
     on_shutdown=[shutdown],
+)
+logging.config.dictConfig(
+    {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {"stress": {"()": RequestJSONFormatter}},
+        "handlers": {"stress": {"class": "logging.StreamHandler", "formatter": "stress", "stream": "ext://sys.stdout"}},
+        "loggers": {
+            "litestar": {"level": "INFO", "handlers": ["stress"], "propagate": False},
+            "stress": {"level": "INFO", "handlers": ["stress"], "propagate": False},
+        },
+    }
 )
 """
 

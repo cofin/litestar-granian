@@ -8,11 +8,15 @@ import io
 import logging
 import logging.config
 import pickle  # ruff: ignore[suspicious-pickle-import]
+import sys
 from collections.abc import Iterable, Mapping, Sequence
 from copy import deepcopy
 from typing import Any, Protocol, cast
 
 from granian.log import LOGGING_CONFIG
+
+_IGNORED_HANDLER_MODULE_PREFIXES = ("_pytest.", "unittest._log")
+_STD_STREAM_NAMES = ("stdout", "stderr", "__stdout__", "__stderr__")
 
 
 class _FormatterSetupError(RuntimeError):
@@ -98,6 +102,8 @@ def _formatter_from_handlers(handlers: Iterable[object], visited: set[int] | Non
         if id(handler) in seen:
             continue
         seen.add(id(handler))
+        if _is_ignored_handler(handler):
+            continue
         formatter = getattr(handler, "formatter", None)
         if _is_formatter(formatter):
             return formatter
@@ -192,6 +198,7 @@ def _serialized_formatter(formatter: _LogFormatter) -> dict[str, str]:
     dispatch_table[logging.config.ConvertingDict] = lambda value: (dict, (dict(value),))
     dispatch_table[logging.config.ConvertingList] = lambda value: (list, (list(value),))
     dispatch_table[logging.config.ConvertingTuple] = lambda value: (tuple, (tuple(value),))
+    dispatch_table[io.TextIOWrapper] = _reduce_text_io_wrapper
     pickler.dispatch_table = dispatch_table
     try:
         pickler.dump(formatter)
@@ -203,6 +210,28 @@ def _serialized_formatter(formatter: _LogFormatter) -> dict[str, str]:
         "()": "litestar_granian.logging.load_serialized_formatter",
         "payload": payload,
     }
+
+
+def _resolve_std_stream(name: str) -> Any:
+    if name not in _STD_STREAM_NAMES:
+        message = f"Unsupported stdio stream name: {name!r}"
+        raise ValueError(message)
+    return getattr(sys, name)
+
+
+def _reduce_text_io_wrapper(value: io.TextIOWrapper) -> tuple[Any, tuple[str]]:
+    for name in _STD_STREAM_NAMES:
+        if value is getattr(sys, name, None):
+            return (_resolve_std_stream, (name,))
+    message = f"cannot pickle {type(value).__name__!r} instances"
+    raise TypeError(message)
+
+
+def _is_ignored_handler(handler: object) -> bool:
+    if isinstance(handler, logging.NullHandler):
+        return True
+    module = getattr(type(handler), "__module__", "")
+    return isinstance(module, str) and module.startswith(_IGNORED_HANDLER_MODULE_PREFIXES)
 
 
 def _setup_error(error: Exception) -> _FormatterSetupError:

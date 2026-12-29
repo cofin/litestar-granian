@@ -122,5 +122,6 @@ Watchfiles auto-reload filters, Litestar debug/PDB toggles, and deprecated compa
 | `--reload-ignore-worker-failure/--no-reload-ignore-worker-failure` | `flag` | `disabled` | Ignore worker failures when auto reload is enabled. Env: `GRANIAN_RELOAD_IGNORE_WORKER_FAILURE` |
 | `-d` `--debug` | `flag` | - | Run app in debug mode. Env: `LITESTAR_DEBUG` |
 | `-P` `--pdb` `--use-pdb` | `flag` | - | Drop into PDB on an exception. Env: `LITESTAR_PDB` |
+| `-q` `--quiet-console` | `flag` | `disabled` | Suppress formatted console output (useful for non-TTY environments, logs, and CI/CD). Env: `LITESTAR_QUIET_CONSOLE` |
 | `--in-subprocess/--no-subprocess` | `flag` | `False` | Deprecated compatibility option; supervised execution is always used. Env: `LITESTAR_GRANIAN_IN_SUBPROCESS` |
 | `--use-litestar-logger/--no-litestar-logger` | `flag` | `False` | Deprecated compatibility option; formatter matching is automatic. Env: `LITESTAR_GRANIAN_USE_LITESTAR_LOGGER` |

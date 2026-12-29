@@ -11,6 +11,7 @@ if TYPE_CHECKING:
         from click import Group
 
 StaticMode = Literal["off", "auto"]
+_VALID_STATIC_MODES: frozenset[str] = frozenset({"off", "auto"})
 
 
 class GranianPlugin(InitPlugin, CLIPlugin):
@@ -26,8 +27,6 @@ class GranianPlugin(InitPlugin, CLIPlugin):
         ValueError: If ``static`` is not one of the documented literal values.
     """
 
-    __slots__ = ("static",)
-
     static: StaticMode
     """Configured native static-file discovery mode (``"off"`` or ``"auto"``)."""
 
@@ -36,12 +35,12 @@ class GranianPlugin(InitPlugin, CLIPlugin):
         *,
         static: StaticMode = "off",
     ) -> None:
-        if static not in {"off", "auto"}:
+        if static not in _VALID_STATIC_MODES:
             message = "static must be 'off' or 'auto'"
             raise ValueError(message)
         self.static = static
 
-    def on_cli_init(self, cli: "Group") -> None:  # ruff: ignore[no-self-use]
+    def on_cli_init(self, cli: "Group") -> None:  # ruff: ignore[unused-self]
         from litestar_granian.cli import run_command
 
         cli.add_command(run_command)

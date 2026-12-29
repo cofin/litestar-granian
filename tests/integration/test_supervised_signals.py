@@ -27,13 +27,15 @@ if TYPE_CHECKING:
 _APP = """
 from __future__ import annotations
 
+import logging
+import logging.config
 import os
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
+import structlog
 from litestar import Litestar, get
-from litestar.logging import LoggingConfig, StructLoggingConfig
 from litestar.plugins import CLIPlugin
 
 from litestar_granian import GranianPlugin
@@ -74,10 +76,37 @@ async def health() -> dict[str, str]:
 app = Litestar(
     route_handlers=[health],
     plugins=[GranianPlugin(), LifespanRecorder()],
-    logging_config=StructLoggingConfig() if os.environ.get("SUPERVISOR_STRUCTURED") else LoggingConfig(),
     on_startup=[app_startup],
     on_shutdown=[app_shutdown],
 )
+if os.environ.get("SUPERVISOR_STRUCTURED"):
+    logging.config.dictConfig(
+        {
+            "version": 1,
+            "disable_existing_loggers": False,
+            "formatters": {
+                "structured": {
+                    "()": "structlog.stdlib.ProcessorFormatter",
+                    "processors": [
+                        structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+                        structlog.processors.JSONRenderer(sort_keys=True),
+                    ],
+                }
+            },
+            "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "structured"}},
+            "loggers": {"litestar": {"level": "INFO", "handlers": ["console"], "propagate": False}},
+        }
+    )
+else:
+    logging.config.dictConfig(
+        {
+            "version": 1,
+            "disable_existing_loggers": False,
+            "formatters": {"standard": {"format": "%(levelname)s - %(asctime)s - %(name)s - %(message)s"}},
+            "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "standard"}},
+            "loggers": {"litestar": {"level": "INFO", "handlers": ["console"], "propagate": False}},
+        }
+    )
 """
 
 
