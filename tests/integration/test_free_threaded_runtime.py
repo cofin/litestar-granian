@@ -160,7 +160,7 @@ logging.config.dictConfig(
 
 
 @dataclass
-class _RunningServer:
+class RunningServer:
     process: subprocess.Popen[str]
     port: int
     events_path: Path
@@ -193,7 +193,7 @@ def _start_server(
     name: str,
     extra_args: Iterable[str] = (),
     extra_env: dict[str, str] | None = None,
-) -> _RunningServer:
+) -> RunningServer:
     app_file = create_app_file(f"free_threaded_{name}.py", content=_APP)
     events_path = tmp_path / f"{name}-events.jsonl"
     parent_marker = tmp_path / f"{name}-parent.txt"
@@ -234,7 +234,7 @@ def _start_server(
     except BaseException:
         terminate_process_group(process)
         raise
-    return _RunningServer(
+    return RunningServer(
         process=process,
         port=port,
         events_path=events_path,
@@ -244,7 +244,7 @@ def _start_server(
     )
 
 
-def _stop_server(server: _RunningServer, *, timeout: float = 12) -> str:
+def _stop_server(server: RunningServer, *, timeout: float = 12) -> str:
     if sys.platform == "win32":
         server.process.send_signal(signal.CTRL_BREAK_EVENT)
     else:
@@ -283,7 +283,7 @@ def _parse_structured_output(output: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in output.splitlines() if line.startswith("{")]
 
 
-def _assert_parent_lifecycle(server: _RunningServer) -> None:
+def _assert_parent_lifecycle(server: RunningServer) -> None:
     markers = server.parent_marker.read_text(encoding="utf-8").splitlines()
     starts = [line for line in markers if line.startswith("sidecar-start:")]
     stops = [line for line in markers if line.startswith("sidecar-stop:")]

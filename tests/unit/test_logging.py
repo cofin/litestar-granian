@@ -18,7 +18,12 @@ from typing import Any, cast
 import pytest
 from granian.log import LOGGING_CONFIG
 
-from litestar_granian.logging import _resolve_std_stream, build_logging_config, load_serialized_formatter
+from litestar_granian.logging import (
+    FormatterSetupError,
+    _resolve_std_stream,
+    build_logging_config,
+    load_serialized_formatter,
+)
 
 
 class PrefixFormatter(logging.Formatter):
@@ -240,7 +245,7 @@ def test_selected_formatter_reconstruction_failure_is_actionable() -> None:
 
     logger, _ = _logger_with_handler(LocalFormatter())
 
-    with pytest.raises(RuntimeError, match="--log-config"):
+    with pytest.raises(FormatterSetupError, match="--log-config"):
         build_logging_config(None, logger=logger)
 
 
@@ -536,7 +541,7 @@ def test_formatter_referencing_std_stream_reconstructs_cleanly() -> None:
 def test_formatter_referencing_non_std_text_io_wrapper_fails_actionably() -> None:
     logger, _ = _logger_with_handler(StreamBoundFormatter(stream=io.TextIOWrapper(io.BytesIO(), encoding="utf-8")))
 
-    with pytest.raises(RuntimeError, match="TextIOWrapper"):
+    with pytest.raises(FormatterSetupError, match="TextIOWrapper"):
         build_logging_config(None, logger=logger)
 
 

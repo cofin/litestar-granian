@@ -36,9 +36,10 @@ Workers, Runtime, and Event Loops
 - :option:`--workers <litestar run --workers>` (:option:`--web-concurrency <litestar run --web-concurrency>` or :option:`--wc <litestar run --wc>`) selects the number of application workers.
 - :option:`--runtime-threads <litestar run --runtime-threads>` selects Rust network I/O threads per worker.
 - :option:`--runtime-mode <litestar run --runtime-mode>` selects Granian's Rust runtime mode (``auto``, ``st``, or ``mt``).
-- :option:`--loop <litestar run --loop>` selects the Python event-loop implementation (``auto``, ``asyncio``, ``uvloop``, ``rloop``, or ``winloop``).
+- :option:`--py-runtime <litestar run --py-runtime>` and :option:`--py-runtime-threads <litestar run --py-runtime-threads>` configure Granian's ASGI Python runtime (``asyncio``, ``trio`` on Litestar v2, or ``tonio``/``tonio-colored`` on free-threaded Python) and runtime thread count.
+- :option:`--loop <litestar run --loop>` selects the Python event-loop implementation (``auto``, ``asyncio``, ``uvloop``, ``rloop``, ``winloop``, or ``zuvloop``).
 - :option:`--backlog <litestar run --backlog>` limits queued connections on the listening socket (per worker on Linux TCP sockets and shared across workers on UDS, Windows, and macOS).
-- :option:`--backpressure <litestar run --backpressure>` limits concurrent requests per worker. Size it to stay within your per-worker database connection pool limit (such as ``pool_size + max_overflow``) so queued requests wait at Granian's edge rather than exhausting pool connections inside the application.
+- :option:`--backpressure <litestar run --backpressure>` limits requests queued for the Python interpreter per worker. Pair it with :option:`--backpressure-timeout <litestar run --backpressure-timeout>` and :option:`--backpressure-response <litestar run --backpressure-response>` to bound queue wait time and return ``429``, ``503``, or ``524`` on overload rather than exhausting per-worker database connection pools inside the application.
 
 The base installation includes no optional event loop. Install an optional loop
 extra and select it explicitly when validating it:
@@ -79,16 +80,16 @@ Then pass :option:`--loop <litestar run --loop>` to ``litestar run``:
 
    litestar --app docs.examples.app:app run --loop uvloop
 
-The equivalent extras are ``rloop`` (Unix) and ``winloop`` (Windows) on
-platforms where those packages are available. The public default remains
-``--loop auto``.
+The equivalent extras are ``rloop`` (Unix), ``winloop`` (Windows), and
+``zuvloop`` (Python ``>= 3.12``) on platforms where those packages are
+available. The public default remains ``--loop auto``.
 
 HTTP, WebSockets, and TLS
 -------------------------
 
 - :option:`--http <litestar run --http>` ``auto`` forwards both HTTP/1 and HTTP/2 settings.
 - :option:`--http <litestar run --http>` ``1`` forwards only HTTP/1 settings.
-- :option:`--http <litestar run --http>` ``2`` forwards only HTTP/2 settings and disables WebSockets because WebSockets require HTTP/1.1 in this server configuration.
+- :option:`--http <litestar run --http>` ``2`` forwards only HTTP/2 settings and supports WebSockets over HTTP/2 (RFC 8441) unless :option:`--no-ws <litestar run --no-ws>` is passed.
 
 For Granian-managed TLS, pass both a certificate and its PKCS#8 private key:
 
@@ -96,9 +97,11 @@ For Granian-managed TLS, pass both a certificate and its PKCS#8 private key:
 
    litestar --app docs.examples.app:app run --ssl-certificate server.crt --ssl-keyfile server.key
 
-:option:`--ssl-client-verify <litestar run --ssl-client-verify>` also requires
-:option:`--ssl-ca <litestar run --ssl-ca>`. A reverse proxy can terminate TLS
-instead when that matches your deployment boundary.
+Use repeatable :option:`--ssl-ciphers <litestar run --ssl-ciphers>` to restrict
+rustls cipher suites in preference order (TLS 1.3 requires at least one TLS 1.3
+cipher suite). :option:`--ssl-client-verify <litestar run --ssl-client-verify>`
+also requires :option:`--ssl-ca <litestar run --ssl-ca>`. A reverse proxy can
+terminate TLS instead when that matches your deployment boundary.
 
 Worker Environment and Lifecycle
 --------------------------------
@@ -110,8 +113,11 @@ directory or load dotenv values into parent-owned server lifespans.
 
 Granian also exposes worker respawn, lifetime, RSS, PID-file, and process-name
 settings. :option:`--workers-kill-timeout <litestar run --workers-kill-timeout>`
-controls Granian's graceful worker deadline, and the Litestar supervisor adds
-five seconds before forcefully reaping the child process group.
+controls Granian's graceful worker deadline on GIL builds, and the Litestar
+supervisor adds five seconds before forcefully reaping the child process group.
+On free-threaded Python builds, ``--workers-kill-timeout`` is omitted from
+Granian's child arguments and governs only the parent supervisor's hard-shutdown
+deadline.
 
 See the :doc:`../reference/cli` for every switch, default, range, and
 environment variable.

@@ -23,7 +23,7 @@ classifiers = [
 ]
 dependencies = [
   "litestar>=2.25.0",
-  "granian[all]>=2.8.10,<3",
+  "granian[all]>=3.0.0",
   "rich>=13.0.0",
   "rich-click>=1.9",
 ]
@@ -45,7 +45,7 @@ maintainers = [{ name = "Litestar Developers", email = "hello@litestar.dev" }]
 name = "litestar-granian"
 readme = "README.md"
 requires-python = ">=3.11"
-version = "0.18.1"
+version = "0.19.0"
 
 [project.urls]
 Changelog = "https://cofin.github.io/litestar-granian/changelog.html"
@@ -59,9 +59,10 @@ Source = "https://github.com/cofin/litestar-granian"
 
 [project.optional-dependencies]
 cli = ["litestar[cli]>=2.25.0"]
-rloop = ["granian[rloop]>=2.8.10,<3"]
-uvloop = ["granian[uvloop]>=2.8.10,<3"]
-winloop = ["granian[winloop]>=2.8.10,<3"]
+rloop = ["granian[rloop]>=3.0.0"]
+uvloop = ["granian[uvloop]>=3.0.0"]
+winloop = ["granian[winloop]>=3.0.0"]
+zuvloop = ["granian[zuvloop]>=3.0.0"]
 
 ######################
 # Build & Versioning #
@@ -362,7 +363,7 @@ module = "tests.*"
 allow_dirty = true
 commit = false
 commit_args = "--no-verify"
-current_version = "0.18.1"
+current_version = "0.19.0"
 ignore_missing_files = false
 ignore_missing_version = false
 message = "chore(release): bump to v{new_version}"

@@ -1,6 +1,6 @@
 from importlib.util import find_spec
 
-_OPTIONAL_LOOPS = ("rloop", "uvloop", "winloop")
+_OPTIONAL_LOOPS = ("rloop", "uvloop", "winloop", "zuvloop")
 
 
 def main() -> None:

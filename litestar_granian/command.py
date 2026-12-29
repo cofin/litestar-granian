@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import sysconfig
 import tempfile
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -12,14 +13,16 @@ from typing import TYPE_CHECKING, Any
 
 from litestar_granian.logging import build_logging_config
 from litestar_granian.plugin import GranianPlugin
-from litestar_granian.static import _resolve_static_mounts
+from litestar_granian.static import resolve_static_mounts
 
 if TYPE_CHECKING:
     from litestar.cli._utils import LitestarEnv
 
 
 @dataclass(slots=True)
-class _GranianCommand:
+class GranianCommand:
+    """Resolved Granian child command, environment, and temporary files."""
+
     argv: list[str]
     temporary_files: tuple[Path, ...] = ()
     environment: dict[str, str] = field(default_factory=dict)
@@ -31,12 +34,27 @@ class _GranianCommand:
             path.unlink(missing_ok=True)
 
 
-def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _GranianCommand:
+def is_free_threaded_build() -> bool:
+    """Return whether the current interpreter is a free-threaded Python build."""
+    return bool(sysconfig.get_config_var("Py_GIL_DISABLED") == 1)
+
+
+def build_granian_command(
+    env: "LitestarEnv",
+    options: Mapping[str, Any],
+    *,
+    free_threaded: bool | None = None,
+) -> GranianCommand:
     """Build one native Granian command from the Litestar-facing options.
+
+    On free-threaded Python builds Granian rejects ``--workers-kill-timeout``
+    with a configuration error, so the flag is omitted from child argv while
+    the parent supervisor retains the configured hard-shutdown deadline.
 
     Returns:
         A command and any temporary files that must be cleaned up after use.
     """
+    is_free_threaded = is_free_threaded_build() if free_threaded is None else free_threaded
     runner_module, environment, pass_fds = _compatibility_process(options)
     argv = [sys.executable, "-m", runner_module, env.app_path, "--interface=asgi"]
 
@@ -46,15 +64,16 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
     _add_value(argv, "uds-permissions", options.get("uds_permissions"))
     _add_value(argv, "http", options.get("http"))
     _add_value(argv, "workers", options.get("wc"))
-    _add_value(argv, "blocking-threads", options.get("blocking_threads"))
-    _add_value(argv, "blocking-threads-idle-timeout", options.get("blocking_threads_idle_timeout"))
     _add_value(argv, "runtime-threads", options.get("runtime_threads"))
     _add_value(argv, "runtime-blocking-threads", options.get("runtime_blocking_threads"))
     _add_value(argv, "runtime-mode", options.get("runtime_mode"))
+    _add_value(argv, "py-runtime", options.get("py_runtime"))
+    _add_value(argv, "py-runtime-threads", options.get("py_runtime_threads"))
     _add_value(argv, "loop", options.get("loop"))
-    _add_value(argv, "task-impl", options.get("task_impl"))
     _add_value(argv, "backlog", options.get("backlog"))
     _add_value(argv, "backpressure", options.get("backpressure"))
+    _add_value(argv, "backpressure-timeout", options.get("backpressure_timeout"))
+    _add_value(argv, "backpressure-response", options.get("backpressure_response"))
 
     http_value = _value(options.get("http"))
     if http_value in {"auto", "1"}:
@@ -76,7 +95,7 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
         _add_value(argv, "http2-max-frame-size", options.get("http2_max_frame_size"))
         _add_value(argv, "http2-max-headers-size", options.get("http2_max_headers_size"))
         _add_value(argv, "http2-max-send-buffer-size", options.get("http2_max_send_buffer_size"))
-    _add_bool(argv, "ws", False if http_value == "2" else options.get("ws_enabled"))
+    _add_bool(argv, "ws", options.get("ws_enabled"))
 
     _add_bool(argv, "log", options.get("log_enabled"))
     _add_value(argv, "log-level", options.get("log_level"))
@@ -86,6 +105,7 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
     _add_value(argv, "ssl-keyfile", options.get("ssl_keyfile"), absolute_path=True)
     _add_value(argv, "ssl-keyfile-password", options.get("ssl_keyfile_password"))
     _add_value(argv, "ssl-protocol-min", options.get("ssl_protocol_min"))
+    _add_repeated(argv, "ssl-ciphers", options.get("ssl_ciphers"))
     _add_value(argv, "ssl-ca", options.get("ssl_ca"), absolute_path=True)
     _add_repeated(argv, "ssl-crl", options.get("ssl_crl"), absolute_path=True)
     _add_bool(argv, "ssl-client-verify", options.get("ssl_client_verify"))
@@ -94,7 +114,8 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
     _add_bool(argv, "respawn-failed-workers", options.get("respawn_failed_workers"))
     _add_value(argv, "respawn-interval", options.get("respawn_interval"))
     _add_value(argv, "workers-lifetime", options.get("workers_lifetime"))
-    _add_value(argv, "workers-kill-timeout", options.get("workers_kill_timeout"))
+    if not is_free_threaded:
+        _add_value(argv, "workers-kill-timeout", options.get("workers_kill_timeout"))
     _add_value(argv, "workers-max-rss", options.get("workers_max_rss"))
     _add_value(argv, "rss-sample-interval", options.get("rss_sample_interval"))
     _add_value(argv, "rss-samples", options.get("rss_samples"))
@@ -122,7 +143,7 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
         _add_value(argv, "metrics-port", options.get("metrics_port"))
 
     plugin = next((item for item in env.app.plugins if isinstance(item, GranianPlugin)), None) or GranianPlugin()
-    static_config = _resolve_static_mounts(
+    static_config = resolve_static_mounts(
         env.app,
         static_mode=plugin.static,
         explicit_routes=tuple(options.get("static_path_route") or ()),
@@ -138,11 +159,11 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
     explicit_log_config = options.get("log_config")
     if explicit_log_config is not None:
         _add_value(argv, "log-config", explicit_log_config, absolute_path=True)
-        return _GranianCommand(argv, environment=environment, pass_fds=pass_fds)
+        return GranianCommand(argv, environment=environment, pass_fds=pass_fds)
 
     log_config = build_logging_config(getattr(env.app, "logging_config", None))
     if log_config is None:
-        return _GranianCommand(argv, environment=environment, pass_fds=pass_fds)
+        return GranianCommand(argv, environment=environment, pass_fds=pass_fds)
 
     fd, raw_path = tempfile.mkstemp(prefix="litestar-granian-", suffix=".json")
     config_path = Path(raw_path)
@@ -153,7 +174,7 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
         config_path.unlink(missing_ok=True)
         raise
     _add_value(argv, "log-config", config_path, absolute_path=True)
-    return _GranianCommand(argv, (config_path,), environment, pass_fds)
+    return GranianCommand(argv, (config_path,), environment, pass_fds)
 
 
 def _compatibility_process(options: Mapping[str, Any]) -> tuple[str, dict[str, str], tuple[int, ...]]:

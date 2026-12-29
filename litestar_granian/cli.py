@@ -2,18 +2,17 @@
 
 import os
 import sys
-import sysconfig
 from collections.abc import Callable
 from contextlib import ExitStack
+from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
-from click import UsageError
+from click import Choice, UsageError
 from click.core import ParameterSource
 from click.exceptions import Exit
-from granian.cli import Duration, OctalIntType, _pretty_print_default
-from granian.cli import EnumType as GranianEnumType
-from granian.constants import HTTPModes, Loops, RuntimeModes, SSLProtocols, TaskImpl
+from granian.cli import Duration, EnumType, OctalIntType, _pretty_print_default
+from granian.constants import HTTPModes, Loops, PyRuntimes, RuntimeModes, SSLCipherSuites, SSLProtocols
 from granian.http import HTTP1Settings, HTTP2Settings
 from granian.log import LogLevels
 from litestar.cli._utils import (
@@ -28,8 +27,8 @@ from litestar.cli.commands.core import (
     _server_lifespan,  # pyright: ignore[reportPrivateUsage]
 )
 
-from litestar_granian.command import _build_granian_command, _GranianCommand
-from litestar_granian.supervisor import _GranianSupervisor, _SignalForwarder
+from litestar_granian.command import GranianCommand, build_granian_command, is_free_threaded_build
+from litestar_granian.supervisor import GranianSupervisor, SignalForwarder
 
 try:
     from rich_click import Command, Context, IntRange, Option, command
@@ -44,12 +43,12 @@ if TYPE_CHECKING:
     from litestar import Litestar
 
 
-class _EnumChoice(GranianEnumType):
-    """A Click type that returns members of the supplied enum."""
-
-    def __init__(self, enum: Any, case_sensitive: bool = False) -> None:
-        super().__init__(enum, case_sensitive)
-
+ASGI_PY_RUNTIMES: tuple[PyRuntimes, ...] = (
+    PyRuntimes.asyncio,
+    PyRuntimes.trio,
+    PyRuntimes.tonio,
+    PyRuntimes.tonio_colored,
+)
 
 _AnyCallable = Callable[..., Any]
 FC = TypeVar("FC", bound=_AnyCallable | Command)
@@ -71,9 +70,16 @@ _OPTIONS_WITHOUT_GRANIAN_ENV = {
     "--file-descriptor",
     "--reload-include",
     "--reload-exclude",
-    "--in-subprocess",
-    "--use-litestar-logger",
 }
+
+
+def _enum_type(enum: type[Enum], *, case_sensitive: bool = False) -> EnumType:
+    """Wrap ``granian.cli.EnumType``, whose upstream type annotation expects ``Enum``.
+
+    Returns:
+        A Granian ``EnumType`` Click parameter type for the given enum class.
+    """
+    return EnumType(cast("Any", enum), case_sensitive=case_sensitive)
 
 
 def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> Callable[[FC], FC]:
@@ -218,19 +224,9 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
 @option("--uds-permissions", type=OctalIntType(), help="Unix Domain Socket permissions (octal)")
 @option(
     "--http",
-    type=_EnumChoice(HTTPModes),
+    type=_enum_type(HTTPModes),
     default=HTTPModes.auto,
     help="HTTP version to use: auto, HTTP/1, or HTTP/2",
-)
-@option("--blocking-threads", type=IntRange(1), help="Number of blocking threads (per worker)")
-@option(
-    "--blocking-threads-idle-timeout",
-    type=Duration(5, 600),
-    default=30,
-    help=(
-        "The maximum amount of time an idle blocking thread will be kept alive "
-        "(supports human-readable format like '5m', '30s')"
-    ),
 )
 @option(
     "--runtime-threads",
@@ -245,12 +241,17 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
 )
 @option(
     "--runtime-mode",
-    type=_EnumChoice(RuntimeModes),
+    type=_enum_type(RuntimeModes),
     default=RuntimeModes.auto,
     help="Granian Rust runtime mode (single/multi-threaded/auto-detect); ASGI auto resolves to multi-threaded",
 )
-@option("--loop", type=_EnumChoice(Loops), default=Loops.auto, help="Event loop implementation")
-@option("--task-impl", type=_EnumChoice(TaskImpl), default=TaskImpl.asyncio, help="Async task implementation to use")
+@option(
+    "--py-runtime",
+    type=Choice([runtime.value for runtime in ASGI_PY_RUNTIMES], case_sensitive=False),
+    help="Python runtime to use",
+)
+@option("--py-runtime-threads", type=IntRange(1), default=1, help="Number of Python runtime threads")
+@option("--loop", type=_enum_type(Loops), default=Loops.auto, help="Event loop implementation")
 @option(
     "--backlog",
     type=IntRange(128),
@@ -261,7 +262,19 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     "--backpressure",
     type=IntRange(1),
     show_default="backlog/workers",
-    help="Maximum number of requests to process concurrently (per worker)",
+    help="Maximum number of requests queued for the Python interpreter (per worker)",
+)
+@option(
+    "--backpressure-timeout",
+    type=IntRange(100, 10_000),
+    default=1000,
+    help="Sets a timeout (in milliseconds) for requests waiting on backpressure",
+)
+@option(
+    "--backpressure-response",
+    type=Choice(["429", "503", "524"]),
+    default="503",
+    help="HTTP status code to respond with when the backpressure timeout expires",
 )
 @option(
     "--http1-buffer-size",
@@ -344,7 +357,7 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
 @option(
     "--granian-log-level",
     "log_level",
-    type=_EnumChoice(LogLevels),
+    type=_enum_type(LogLevels),
     default=LogLevels.info,
     help="Log level",
 )
@@ -364,9 +377,16 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
 @option("--ssl-keyfile-password", help="SSL key password")
 @option(
     "--ssl-protocol-min",
-    type=_EnumChoice(SSLProtocols),
+    type=_enum_type(SSLProtocols),
     default=SSLProtocols.tls13,
     help="Set the minimum supported protocol for SSL connections.",
+)
+@option(
+    "--ssl-ciphers",
+    type=_enum_type(SSLCipherSuites, case_sensitive=True),
+    multiple=True,
+    metavar="CIPHER",
+    help="Set the supported SSL cipher suites (rustls names), in preference order.",
 )
 @option(
     "--ssl-ca",
@@ -523,18 +543,6 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
 )
 @option("--metrics-address", default="127.0.0.1", help="Address to bind the metrics endpoint to.")
 @option("--metrics-port", type=IntRange(1, 65535), default=9090, help="Port to bind the metrics endpoint to.")
-@option(
-    "--in-subprocess/--no-subprocess",
-    default=None,
-    help="Deprecated compatibility option; supervised execution is always used.",
-    envvar="LITESTAR_GRANIAN_IN_SUBPROCESS",
-)
-@option(
-    "--use-litestar-logger/--no-litestar-logger",
-    default=None,
-    help="Deprecated compatibility option; formatter matching is automatic.",
-    envvar="LITESTAR_GRANIAN_USE_LITESTAR_LOGGER",
-)
 def run_command(
     host: str,
     port: int,
@@ -543,15 +551,16 @@ def run_command(
     uds_permissions: int | None,
     http: HTTPModes,
     wc: int,
-    blocking_threads: int | None,
-    blocking_threads_idle_timeout: int,
     runtime_threads: int,
     runtime_blocking_threads: int | None,
     runtime_mode: RuntimeModes,
+    py_runtime: str | None,
+    py_runtime_threads: int,
     loop: Loops,
-    task_impl: TaskImpl,
     backlog: int,
     backpressure: int | None,
+    backpressure_timeout: int,
+    backpressure_response: str,
     http1_buffer_size: int,
     http1_header_read_timeout: int,
     http1_keep_alive: bool,
@@ -573,6 +582,7 @@ def run_command(
     ssl_keyfile: Path | None,
     ssl_keyfile_password: str | None,
     ssl_protocol_min: SSLProtocols,
+    ssl_ciphers: tuple[SSLCipherSuites, ...],
     ssl_ca: Path | None,
     ssl_crl: tuple[Path, ...],
     ssl_client_verify: bool,
@@ -604,8 +614,6 @@ def run_command(
     debug: bool,
     pdb: bool,
     quiet_console: bool,
-    in_subprocess: bool | None,
-    use_litestar_logger: bool | None,
     working_dir: Path | None,
     env_files: tuple[Path, ...],
     log_config: Path | None,
@@ -635,10 +643,8 @@ def run_command(
         create_self_signed_cert=create_self_signed_cert,
         static_path_route=static_path_route,
         static_path_mount=static_path_mount,
-    )
-    _warn_deprecated_compatibility_options(
-        in_subprocess=in_subprocess,
-        use_litestar_logger=use_litestar_logger,
+        ssl_protocol_min=ssl_protocol_min,
+        ssl_ciphers=ssl_ciphers,
     )
     with ExitStack() as run_env_stack:
         if debug:
@@ -672,14 +678,16 @@ def run_command(
             show_app_info(env.app)
 
         options = dict(ctx.params)
-        options.pop("in_subprocess", None)
-        options.pop("use_litestar_logger", None)
         options["reload"] = reload
         options["reload_include"] = reload_include
         options["reload_exclude"] = reload_exclude
         options["ssl_certificate"] = ssl_certificate
         options["ssl_keyfile"] = ssl_keyfile
-        built_command = _build_granian_command(env, options)
+        built_command = build_granian_command(
+            env,
+            options,
+            free_threaded=is_free_threaded_build(),
+        )
         exit_code = _run_supervised(
             env,
             built_command,
@@ -696,7 +704,7 @@ def run_command(
 
 def _run_supervised(
     env: LitestarEnv,
-    built_command: _GranianCommand,
+    built_command: GranianCommand,
     *,
     workers_kill_timeout: int,
     host: str,
@@ -704,23 +712,19 @@ def _run_supervised(
 ) -> int:
     with ExitStack() as stack:
         stack.callback(built_command.cleanup)
-        supervisor = _GranianSupervisor(
+        supervisor = GranianSupervisor(
             built_command.argv,
             kill_timeout=workers_kill_timeout,
             environment=built_command.environment,
             pass_fds=built_command.pass_fds,
         )
-        signal_forwarder = _SignalForwarder(supervisor)
+        signal_forwarder = SignalForwarder(supervisor)
         for name, value in (("LITESTAR_APP", env.app_path), ("LITESTAR_HOST", host), ("LITESTAR_PORT", str(port))):
             _export_environment(stack, name, value)
         stack.callback(signal_forwarder.restore)
         stack.enter_context(_server_lifespan(env.app))
         signal_forwarder.install()
         return supervisor.run()
-
-
-def _is_free_threaded_build() -> bool:
-    return bool(sysconfig.get_config_var("Py_GIL_DISABLED") == 1)
 
 
 def _validate_cli_options(
@@ -735,8 +739,10 @@ def _validate_cli_options(
     create_self_signed_cert: bool,
     static_path_route: tuple[str, ...],
     static_path_mount: tuple[Path, ...],
+    ssl_protocol_min: SSLProtocols = SSLProtocols.tls13,
+    ssl_ciphers: tuple[SSLCipherSuites, ...] = (),
 ) -> None:
-    if _is_free_threaded_build():
+    if is_free_threaded_build():
         if reload:
             message = "--reload is not supported on free-threaded Python"
             raise UsageError(message)
@@ -752,6 +758,8 @@ def _validate_cli_options(
         ssl_certificate=ssl_certificate,
         ssl_keyfile=ssl_keyfile,
         create_self_signed_cert=create_self_signed_cert,
+        ssl_protocol_min=ssl_protocol_min,
+        ssl_ciphers=ssl_ciphers,
     )
     if len(static_path_route) != len(static_path_mount):
         message = "--static-path-route and --static-path-mount counts must match"
@@ -765,6 +773,8 @@ def _validate_tls_options(
     ssl_certificate: Path | None,
     ssl_keyfile: Path | None,
     create_self_signed_cert: bool,
+    ssl_protocol_min: SSLProtocols = SSLProtocols.tls13,
+    ssl_ciphers: tuple[SSLCipherSuites, ...] = (),
 ) -> None:
     if ssl_client_verify and ssl_ca is None:
         message = "--ssl-client-verify requires --ssl-ca"
@@ -779,6 +789,9 @@ def _validate_tls_options(
             raise UsageError(message)
         if not create_self_signed_cert:
             _validate_tls_file(option_name, path)
+    if ssl_ciphers and ssl_protocol_min == SSLProtocols.tls13 and not any(cipher.is_tls13 for cipher in ssl_ciphers):
+        message = "--ssl-protocol-min tls1.3 requires at least one TLS 1.3 cipher suite in --ssl-ciphers"
+        raise UsageError(message)
 
 
 def _validate_tls_file(option_name: str, path: Path) -> None:
@@ -789,23 +802,6 @@ def _validate_tls_file(option_name: str, path: Path) -> None:
     if not resolved.exists():
         message = f"File provided for {option_name} was not found: {resolved}"
         raise UsageError(message)
-
-
-def _warn_deprecated_compatibility_options(
-    *,
-    in_subprocess: bool | None,
-    use_litestar_logger: bool | None,
-) -> None:
-    if in_subprocess is not None:
-        console.print(
-            "[yellow]Warning:[/] --in-subprocess/--no-subprocess is deprecated and ignored; "
-            "supervised execution is always used."
-        )
-    if use_litestar_logger is not None:
-        console.print(
-            "[yellow]Warning:[/] --use-litestar-logger/--no-litestar-logger is deprecated and ignored; "
-            "Granian formatting now matches Litestar automatically. Use --log-config for a complete override."
-        )
 
 
 def _warn_if_only_granian_metrics(app: "Litestar", *, metrics_enabled: bool) -> None:

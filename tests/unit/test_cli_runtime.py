@@ -14,7 +14,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from litestar_granian import cli
-from litestar_granian.command import _GranianCommand
+from litestar_granian.command import GranianCommand
 
 
 def test_supervised_runtime_keeps_handlers_and_app_env_through_lifespan_exit(
@@ -57,8 +57,8 @@ def test_supervised_runtime_keeps_handlers_and_app_env_through_lifespan_exit(
 
     supervisor = MagicMock()
     supervisor.run.return_value = 7
-    monkeypatch.setattr(cli, "_GranianSupervisor", MagicMock(return_value=supervisor))
-    monkeypatch.setattr(cli, "_SignalForwarder", Forwarder)
+    monkeypatch.setattr(cli, "GranianSupervisor", MagicMock(return_value=supervisor))
+    monkeypatch.setattr(cli, "SignalForwarder", Forwarder)
     monkeypatch.setattr(cli, "_server_lifespan", lifespan)
     monkeypatch.setenv("LITESTAR_APP", "previous:app")
     monkeypatch.setenv("LITESTAR_HOST", "10.1.2.3")
@@ -117,8 +117,8 @@ def test_supervised_runtime_restores_state_after_child_failure(monkeypatch: pyte
     supervisor = MagicMock()
     supervisor.run.side_effect = RuntimeError("child failed")
     forwarder = MagicMock()
-    monkeypatch.setattr(cli, "_GranianSupervisor", MagicMock(return_value=supervisor))
-    monkeypatch.setattr(cli, "_SignalForwarder", MagicMock(return_value=forwarder))
+    monkeypatch.setattr(cli, "GranianSupervisor", MagicMock(return_value=supervisor))
+    monkeypatch.setattr(cli, "SignalForwarder", MagicMock(return_value=forwarder))
     monkeypatch.setattr(cli, "_server_lifespan", lifespan)
     monkeypatch.delenv("LITESTAR_APP", raising=False)
     monkeypatch.delenv("LITESTAR_HOST", raising=False)
@@ -148,10 +148,10 @@ def test_supervised_runtime_removes_generated_log_config(
     config_path.write_text('{"version": 1}')
     supervisor = MagicMock()
     supervisor.run.return_value = 0
-    monkeypatch.setattr(cli, "_GranianSupervisor", MagicMock(return_value=supervisor))
-    monkeypatch.setattr(cli, "_SignalForwarder", MagicMock())
+    monkeypatch.setattr(cli, "GranianSupervisor", MagicMock(return_value=supervisor))
+    monkeypatch.setattr(cli, "SignalForwarder", MagicMock())
     monkeypatch.setattr(cli, "_server_lifespan", lifespan)
-    built = _GranianCommand(["granian"], (config_path,))
+    built = GranianCommand(["granian"], (config_path,))
     env: Any = SimpleNamespace(app=object(), app_path="resolved:app")
 
     assert cli._run_supervised(env, built, workers_kill_timeout=5, host="127.0.0.1", port=9000) == 0
@@ -164,8 +164,8 @@ def test_supervised_runtime_removes_generated_config_if_supervisor_setup_fails(
 ) -> None:
     config_path = tmp_path / "generated-log-config.json"
     config_path.write_text('{"version": 1}')
-    monkeypatch.setattr(cli, "_GranianSupervisor", MagicMock(side_effect=RuntimeError("supervisor setup failed")))
-    built = _GranianCommand(["granian"], (config_path,))
+    monkeypatch.setattr(cli, "GranianSupervisor", MagicMock(side_effect=RuntimeError("supervisor setup failed")))
+    built = GranianCommand(["granian"], (config_path,))
     env: Any = SimpleNamespace(app=object(), app_path="resolved:app")
 
     with pytest.raises(RuntimeError, match="supervisor setup failed"):
@@ -183,7 +183,7 @@ def test_supervised_runtime_removes_generated_config_if_lifespan_entry_fails(
     lifespan = MagicMock()
     lifespan.__enter__.side_effect = RuntimeError("lifespan failed")
     monkeypatch.setattr(cli, "_server_lifespan", MagicMock(return_value=lifespan))
-    built = _GranianCommand(["granian"], (config_path,))
+    built = GranianCommand(["granian"], (config_path,))
     env: Any = SimpleNamespace(app=object(), app_path="resolved:app")
 
     with pytest.raises(RuntimeError, match="lifespan failed"):

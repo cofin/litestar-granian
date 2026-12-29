@@ -80,10 +80,6 @@ Granian server logging and access logging remain independent:
 - Use :option:`--access-log <litestar run --access-log>` (or :option:`--granian-access-log <litestar run --granian-access-log>`) to enable request access logs.
 - Use :option:`--access-log-fmt <litestar run --access-log-fmt>` (or :option:`--granian-access-log-fmt <litestar run --granian-access-log-fmt>`) to customize the access log format string, including Granian 2.8+'s ``%(header{...})s`` request header atom such as ``%(header{x-forwarded-for})s``.
 
-The retained :option:`--use-litestar-logger <litestar run --use-litestar-logger>`
-and :option:`--no-litestar-logger <litestar run --no-litestar-logger>` switches
-are deprecated no-ops that warn that formatter matching is automatic.
-
 Metrics
 -------
 

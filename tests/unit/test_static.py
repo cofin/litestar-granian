@@ -9,10 +9,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from litestar_granian.static import _resolve_static_mounts
+from litestar_granian.static import resolve_static_mounts
 
 
-class _StaticPlacement(StrEnum):
+class StaticPlacement(StrEnum):
     """Mirror the provider's str-Enum discriminator so ``==`` comparison is exercised."""
 
     NATIVE = "native"
@@ -48,7 +48,7 @@ def test_valid_structural_provider_is_selected(tmp_path: Path) -> None:
     assets.mkdir()
     (assets / "app.js").write_text("ok")
 
-    selection = _resolve_static_mounts(_app(StaticProvider(_config(_mount(assets)))), static_mode="auto")
+    selection = resolve_static_mounts(_app(StaticProvider(_config(_mount(assets)))), static_mode="auto")
 
     assert selection is not None
     assert selection.routes == ("/assets",)
@@ -62,7 +62,7 @@ def test_explicit_mounts_bypass_provider_discovery(tmp_path: Path) -> None:
     provider = MagicMock()
     provider.get_static_server_config.side_effect = AssertionError("provider must not be called")
 
-    selection = _resolve_static_mounts(
+    selection = resolve_static_mounts(
         _app(provider),
         static_mode="auto",
         explicit_routes=("/manual",),
@@ -87,7 +87,7 @@ def test_missing_or_multiple_providers_fall_back_once(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.INFO, logger="litestar_granian.static"):
-        selection = _resolve_static_mounts(_app(*plugins), static_mode="auto")
+        selection = resolve_static_mounts(_app(*plugins), static_mode="auto")
 
     assert selection is None
     assert len(caplog.records) == 1
@@ -111,10 +111,10 @@ def test_missing_or_multiple_providers_fall_back_once(
             _mount(directory, route="/b", directory_index="home.html"),
         ),
         lambda _directory: SimpleNamespace(mounts="not-a-sequence", fallback_reason=None),
-        lambda _directory: _placement_config(_StaticPlacement.ASGI, reason=None),
+        lambda _directory: _placement_config(StaticPlacement.ASGI, reason=None),
         lambda _directory: _placement_config("sidecar", reason=None),
         lambda directory: SimpleNamespace(
-            placement=_StaticPlacement.NATIVE,
+            placement=StaticPlacement.NATIVE,
             mounts=(_mount(directory),),
             fallback_reason="dual signal owns assets",
         ),
@@ -131,7 +131,7 @@ def test_ineligible_provider_falls_back_once(
     (tmp_path / "empty").mkdir()
 
     with caplog.at_level(logging.INFO, logger="litestar_granian.static"):
-        selection = _resolve_static_mounts(
+        selection = resolve_static_mounts(
             _app(StaticProvider(config_factory(assets))),
             static_mode="auto",
         )
@@ -145,8 +145,8 @@ def test_placement_native_is_selected(tmp_path: Path) -> None:
     assets.mkdir()
     (assets / "app.js").write_text("ok")
 
-    config = _placement_config(_StaticPlacement.NATIVE, _mount(assets))
-    selection = _resolve_static_mounts(_app(StaticProvider(config)), static_mode="auto")
+    config = _placement_config(StaticPlacement.NATIVE, _mount(assets))
+    selection = resolve_static_mounts(_app(StaticProvider(config)), static_mode="auto")
 
     assert selection is not None
     assert selection.routes == ("/assets",)
@@ -158,13 +158,13 @@ def test_static_mode_off_skips_provider_discovery() -> None:
     provider = MagicMock()
     provider.get_static_server_config.side_effect = AssertionError("provider must not be called")
 
-    assert _resolve_static_mounts(_app(provider), static_mode="off") is None
+    assert resolve_static_mounts(_app(provider), static_mode="off") is None
     provider.get_static_server_config.assert_not_called()
 
 
 def test_explicit_mounts_reject_mismatched_route_and_mount_counts(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="counts must match"):
-        _resolve_static_mounts(
+        resolve_static_mounts(
             _app(),
             static_mode="off",
             explicit_routes=("/one", "/two"),
@@ -172,14 +172,14 @@ def test_explicit_mounts_reject_mismatched_route_and_mount_counts(tmp_path: Path
         )
 
 
-class _RaisingProvider:
+class RaisingProvider:
     def get_static_server_config(self) -> Any:
         raise KeyError("boom")
 
 
 def test_provider_raising_unexpected_exception_degrades_to_fallback(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.INFO, logger="litestar_granian.static"):
-        selection = _resolve_static_mounts(_app(_RaisingProvider()), static_mode="auto")
+        selection = resolve_static_mounts(_app(RaisingProvider()), static_mode="auto")
 
     assert selection is None
     assert len(caplog.records) == 1
@@ -190,10 +190,10 @@ def test_fallback_reason_is_logged_once_without_console_output(
     caplog: pytest.LogCaptureFixture,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    config = _placement_config(_StaticPlacement.ASGI, reason="SSR owns assets")
+    config = _placement_config(StaticPlacement.ASGI, reason="SSR owns assets")
 
     with caplog.at_level(logging.INFO, logger="litestar_granian.static"):
-        selection = _resolve_static_mounts(_app(StaticProvider(config)), static_mode="auto")
+        selection = resolve_static_mounts(_app(StaticProvider(config)), static_mode="auto")
 
     assert selection is None
     assert [record.getMessage() for record in caplog.records] == ["Using Litestar for static files"]

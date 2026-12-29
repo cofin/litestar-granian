@@ -14,7 +14,7 @@ In This Section
    * - Guide
      - Topics Covered
    * - :doc:`configuration`
-     - Network bindings, hot reload, worker and Rust runtime thread tuning, optional event loops (``uvloop``, ``rloop``, ``winloop``), HTTP/1 and HTTP/2, and TLS.
+     - Network bindings, hot reload, worker and Rust runtime thread tuning, optional event loops (``uvloop``, ``rloop``, ``winloop``, ``zuvloop``), HTTP/1 and HTTP/2, and TLS.
    * - :doc:`logging-and-metrics`
      - Automatic Litestar formatter reconstruction in Granian workers, explicit :option:`--log-config <litestar run --log-config>` JSON overrides, access logs, and Prometheus metrics.
    * - :doc:`static-files`
