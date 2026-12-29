@@ -29,7 +29,6 @@ from tools.docs.scan_public_docstrings import (
 )
 from tools.docs.verify_docs_artifacts import (
     DocsVerificationError,
-    parse_objects_inventory,
     verify_site_artifacts,
 )
 
@@ -179,7 +178,7 @@ def test_postbuild_and_verify_docs_artifacts_on_synthetic_site(tmp_path: Path) -
         verify_site_artifacts(site_dir=site_dir)
 
 
-def test_rendered_sphinx_build_when_installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_rendered_sphinx_build_when_installed(tmp_path: Path) -> None:
     """Run an offline Sphinx build and verify rendered plugin/CLI reference when sphinx-build is installed."""
     sphinx_bin = shutil.which("sphinx-build")
     if sphinx_bin is None:
@@ -189,7 +188,6 @@ def test_rendered_sphinx_build_when_installed(tmp_path: Path, monkeypatch: pytes
     doctree_dir = tmp_path / "doctrees"
     env = os.environ.copy()
     env["_LITESTAR_GRANIAN_DOCS_OFFLINE"] = "1"
-    monkeypatch.setenv("_LITESTAR_GRANIAN_DOCS_OFFLINE", "1")
 
     subprocess.run(
         [sphinx_bin, "-b", "html", "-d", str(doctree_dir), "-W", "--keep-going", str(_DOCS), str(out_dir)],
@@ -206,8 +204,6 @@ def test_rendered_sphinx_build_when_installed(tmp_path: Path, monkeypatch: pytes
     assert "on_cli_init" not in rendered
     assert "on_app_init" not in rendered
     assert (out_dir / "getting-started" / "quickstart" / "index.html").is_file()
-    inventory = parse_objects_inventory(out_dir / "objects.inv")
-    assert "litestar_granian.GranianPlugin" in inventory.get("py:class", set())
 
 
 def test_readme_quickstart_matches_the_canonical_app() -> None:

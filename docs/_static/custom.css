@@ -7,24 +7,6 @@
  *   Sapphire:     #1d4ed8 (light prose links) / #60a5fa (dark prose links)
  */
 
-:root {
-  --lg-navy-950: #0f111c;
-  --lg-navy-900: #131522;
-  --lg-navy-850: #181b2c;
-  --lg-navy-800: #202235;
-  --lg-navy-700: #2a2f4a;
-  --lg-navy-600: #363c5e;
-  --lg-gold-500: #edb641;
-  --lg-gold-400: #f3c45a;
-  --lg-gold-300: #ffd480;
-  --lg-gold-700: #9a5b00;
-  --lg-silver-200: #dcdfe4;
-  --lg-link-light: #1d4ed8;
-  --lg-link-light-hover: #1e40af;
-  --lg-link-dark: #60a5fa;
-  --lg-link-dark-hover: #93c5fd;
-}
-
 /* =====================================================
  * Theme Surfaces & Semantic Variables
  * ===================================================== */
@@ -138,7 +120,7 @@ html.dark .sy-scrollbar::-webkit-scrollbar-thumb {
  * ===================================================== */
 
 .sy-head {
-  border-top: 2px solid var(--lg-gold-500);
+  border-top: 2px solid #edb641;
 }
 
 html.light .sy-head {
@@ -307,18 +289,15 @@ html.dark .localtoc > ul li.active > a {
   display: block;
 }
 
-.granian-hero-banner--dark,
-.granian-hero-banner-dark {
+.granian-hero-banner--dark {
   display: none !important;
 }
 
-html.dark .granian-hero-banner--dark,
-html.dark .granian-hero-banner-dark {
+html.dark .granian-hero-banner--dark {
   display: block !important;
 }
 
-html.dark .granian-hero-banner--light,
-html.dark .granian-hero-banner-light {
+html.dark .granian-hero-banner--light {
   display: none !important;
 }
 

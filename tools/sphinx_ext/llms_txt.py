@@ -1,11 +1,9 @@
-"""Sphinx extension and CLI for generating llms.txt and llms-full.txt from resolved doctrees."""
+"""Sphinx extension for generating llms.txt and llms-full.txt from resolved doctrees."""
 
 from __future__ import annotations
 
-import argparse
 import inspect
 import re
-import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin
@@ -13,11 +11,11 @@ from urllib.parse import urljoin
 import msgspec
 from docutils import nodes
 from sphinx import addnodes
-from sphinx.application import Sphinx
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from sphinx.application import Sphinx
     from sphinx.environment import BuildEnvironment
 
 __all__ = (
@@ -26,8 +24,6 @@ __all__ = (
     "LlmsPageEntry",
     "LlmsSectionGroup",
     "SphinxLlmsGenerator",
-    "build_llms_files",
-    "main",
     "on_build_finished",
     "setup",
 )
@@ -401,60 +397,6 @@ class SphinxLlmsGenerator:
             )
         )
 
-    @classmethod
-    def on_build_finished(cls, app: Sphinx, exception: Exception | None) -> None:
-        """Sphinx build-finished event callback that writes llms.txt and llms-full.txt.
-
-        Args:
-            app: Active Sphinx application instance.
-            exception: Build exception if the build failed.
-        """
-        if exception is not None:
-            return
-        builder_name = getattr(app.builder, "name", "")
-        if builder_name not in {"html", "dirhtml", "singlehtml", "dummy"}:
-            return
-        generator = cls.from_sphinx_app(app)
-        generator.write_llms_files(app, Path(app.outdir))
-
-    @classmethod
-    def build_standalone(
-        cls,
-        docs_dir: Path,
-        output_dir: Path,
-        base_url: str | None = None,
-    ) -> tuple[Path, Path]:
-        """Run a standalone Sphinx dummy build and emit llms.txt and llms-full.txt.
-
-        Args:
-            docs_dir: Path to the Sphinx source directory.
-            output_dir: Output directory for generated Markdown exports.
-            base_url: Optional override for ``llms_txt_base_url``.
-
-        Returns:
-            Pair of written paths ``(llms.txt, llms-full.txt)``.
-        """
-        docs_path = docs_dir.resolve()
-        out_path = output_dir.resolve()
-        out_path.mkdir(parents=True, exist_ok=True)
-        confoverrides: dict[str, object] = {}
-        if base_url is not None:
-            confoverrides["llms_txt_base_url"] = base_url
-        with tempfile.TemporaryDirectory() as tmp_doctrees:
-            app = Sphinx(
-                srcdir=str(docs_path),
-                confdir=str(docs_path),
-                outdir=str(out_path),
-                doctreedir=tmp_doctrees,
-                buildername="dummy",
-                confoverrides=confoverrides,
-                status=None,
-                warning=None,
-            )
-            app.build(force_all=True)
-            generator = cls.from_sphinx_app(app)
-            return generator.write_llms_files(app, out_path)
-
     def _render_block_children(
         self,
         children: Sequence[nodes.Node],
@@ -515,7 +457,7 @@ class SphinxLlmsGenerator:
         if isinstance(node, nodes.block_quote):
             inner = "\n\n".join(self._render_block_children(node.children, depth=depth, docname=docname))
             return self._prefix_blockquote(inner) if inner else ""
-        if isinstance(node, (nodes.container, nodes.compound, nodes.Element)):
+        if isinstance(node, nodes.Element):
             return self._render_container(node, depth=depth, docname=docname)
         return ""
 
@@ -782,10 +724,6 @@ class SphinxLlmsGenerator:
                 return f"**{label}**\n\n{rendered_body}"
             return rendered_body
 
-        if "sd-card" in classes:
-            card_parts = self._render_block_children(node.children, depth=depth, docname=docname)
-            return "\n\n".join(card_parts)
-
         return "\n\n".join(self._render_block_children(node.children, depth=depth, docname=docname))
 
     def _render_inline_children(self, children: Sequence[nodes.Node], *, docname: str) -> str:
@@ -845,32 +783,18 @@ class SphinxLlmsGenerator:
 
 
 def on_build_finished(app: Sphinx, exception: Exception | None) -> None:
-    """Sphinx build-finished hook delegating to SphinxLlmsGenerator.
+    """Sphinx build-finished event callback that writes llms.txt and llms-full.txt.
 
     Args:
         app: Active Sphinx application instance.
         exception: Build exception if the build failed.
     """
-    SphinxLlmsGenerator.on_build_finished(app, exception)
-
-
-def build_llms_files(
-    docs_dir: Path,
-    output_dir: Path,
-    *,
-    base_url: str | None = None,
-) -> tuple[Path, Path]:
-    """Build llms.txt and llms-full.txt via a standalone Sphinx invocation.
-
-    Args:
-        docs_dir: Path to the Sphinx source directory.
-        output_dir: Output directory for generated Markdown exports.
-        base_url: Optional override for ``llms_txt_base_url``.
-
-    Returns:
-        Pair of written paths ``(llms.txt, llms-full.txt)``.
-    """
-    return SphinxLlmsGenerator.build_standalone(docs_dir, output_dir, base_url=base_url)
+    if exception is not None:
+        return
+    builder_name = getattr(app.builder, "name", "")
+    if builder_name not in {"html", "dirhtml", "singlehtml", "dummy"}:
+        return
+    SphinxLlmsGenerator.from_sphinx_app(app).write_llms_files(app, Path(app.outdir))
 
 
 def setup(app: Sphinx) -> dict[str, str | bool]:
@@ -894,43 +818,3 @@ def setup(app: Sphinx) -> dict[str, str | bool]:
         "parallel_read_safe": True,
         "parallel_write_safe": True,
     }
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """CLI entrypoint for standalone llms.txt and llms-full.txt generation.
-
-    Args:
-        argv: Optional command-line arguments.
-
-    Returns:
-        Process exit status code.
-    """
-    parser = argparse.ArgumentParser(
-        prog="python -m tools.sphinx_ext.llms_txt",
-        description="Generate llms.txt and llms-full.txt from resolved Sphinx doctrees.",
-    )
-    parser.add_argument(
-        "--docs-dir",
-        type=Path,
-        default=Path("docs"),
-        help="Path to the Sphinx documentation source directory.",
-    )
-    parser.add_argument(
-        "--output-dir",
-        type=Path,
-        default=Path("docs/_build/html"),
-        help="Directory where llms.txt and llms-full.txt will be written.",
-    )
-    parser.add_argument(
-        "--base-url",
-        type=str,
-        default=None,
-        help="Optional override for llms_txt_base_url.",
-    )
-    args = parser.parse_args(argv)
-    build_llms_files(args.docs_dir, args.output_dir, base_url=args.base_url)
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
