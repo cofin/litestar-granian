@@ -20,4 +20,6 @@ In This Section
    * - :doc:`static-files`
      - Native Rust static file mounts (:option:`--static-path-mount <litestar run --static-path-mount>`) and ``GranianPlugin(static="auto")`` provider discovery.
    * - :doc:`deployment`
-     - Production worker topology, signal forwarding (``SIGINT``, ``SIGTERM``, ``SIGHUP``), graceful shutdown deadlines, and Linux ``SO_REUSEPORT`` tuning.
+     - Containers, Kubernetes, systemd, reverse proxies, Unix sockets, TLS, mTLS, signal handling, and Linux ``SO_REUSEPORT`` tuning.
+   * - :doc:`troubleshooting`
+     - Common startup and runtime errors with exact messages, causes, and fixes.

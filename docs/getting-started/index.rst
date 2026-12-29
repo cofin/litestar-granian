@@ -51,8 +51,10 @@ In This Section
      - Description
    * - :doc:`quickstart`
      - Create a minimal Litestar application with :class:`~litestar_granian.GranianPlugin` and run it locally with ``litestar run``.
+   * - :doc:`../migration/v0.19`
+     - Upgrade notes for Granian ``3.0``, removed options, and new runtime and backpressure controls.
    * - :doc:`../migration/v0.16`
-     - Upgrade notes for the unified supervised process model, automatic formatter matching, and deprecated flags.
+     - Upgrade notes for the unified supervised process model and automatic formatter matching.
    * - :doc:`../contribution-guide`
      - Local development setup, testing expectations, and release workflow.
    * - :doc:`../changelog`

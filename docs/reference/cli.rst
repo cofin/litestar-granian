@@ -8,7 +8,8 @@ CLI Reference
 When :class:`~litestar_granian.GranianPlugin` is registered on a Litestar
 application, it replaces the standard ``litestar run`` command with the
 Granian-backed implementation below. See :doc:`../guides/configuration` for
-usage examples.
+usage examples and :doc:`compatibility` for options that differ from
+running ``granian`` directly.
 
 .. program:: litestar run
 

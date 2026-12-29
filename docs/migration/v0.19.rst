@@ -1,0 +1,57 @@
+Migrating to v0.19
+==================
+
+Version ``0.19`` moves to Granian ``3.0`` (``granian[all]>=3.0.0``) and removes
+options that are obsolete under the supervised runtime model or fixed for ASGI.
+
+Removed Options
+---------------
+
+Scripts that still pass any of these flags fail with exit code ``2`` and
+``No such option``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 45 55
+
+   * - Removed Option
+     - Replacement
+   * - ``--task-impl``
+     - Removed in Granian ``3.0``. Use :option:`--py-runtime <litestar run --py-runtime>` when selecting a Python runtime.
+   * - ``--in-subprocess``
+     - Remove the flag. Supervised execution is always enabled.
+   * - ``--no-subprocess``
+     - Remove the flag. Supervised execution is always enabled.
+   * - ``--use-litestar-logger``
+     - Remove the flag. Active Litestar formatters are matched automatically.
+   * - ``--no-litestar-logger``
+     - Remove the flag. Use :option:`--log-config <litestar run --log-config>` to override logging completely.
+   * - ``--blocking-threads``
+     - Remove the flag. Granian fixes blocking threads for ASGI runtimes.
+   * - ``--blocking-threads-idle-timeout``
+     - Remove the flag. Granian fixes blocking thread idle timeouts for ASGI runtimes.
+
+Remove any leftover ``GRANIAN_TASK_IMPL``, ``GRANIAN_BLOCKING_THREADS``, or
+``GRANIAN_BLOCKING_THREADS_IDLE_TIMEOUT`` environment variables from your
+deployment configs as well. ``litestar run`` strips unsupported ``GRANIAN_*``
+variables before starting the Granian child. Leftover variables are ignored and
+can be deleted.
+
+Changed Behavior
+----------------
+
+- **WebSockets over HTTP/2:** :option:`--http <litestar run --http>` ``2`` now supports WebSockets over HTTP/2 (RFC 8441) unless :option:`--no-ws <litestar run --no-ws>` is passed.
+- **Per-worker backpressure:** :option:`--backpressure <litestar run --backpressure>` now limits requests waiting for the Python interpreter per worker.
+
+New Options and Extras
+----------------------
+
+- :option:`--py-runtime <litestar run --py-runtime>` selects the ASGI Python runtime (``asyncio``, ``trio``, ``tonio``, or ``tonio-colored``). ``trio`` must be installed separately; ``tonio`` and ``tonio-colored`` are accepted by the CLI, but Litestar does not run on them as tested on Litestar 2 and 3.
+- :option:`--py-runtime-threads <litestar run --py-runtime-threads>` sets the number of Python runtime threads.
+- :option:`--backpressure-timeout <litestar run --backpressure-timeout>` bounds how long queued requests wait for Python before overload handling triggers.
+- :option:`--backpressure-response <litestar run --backpressure-response>` selects the overload status code (``429``, ``503``, or ``524``).
+- :option:`--ssl-ciphers <litestar run --ssl-ciphers>` restricts rustls cipher suites in preference order.
+- The ``zuvloop`` optional extra installs Granian's ``zuvloop`` integration on Python ``>= 3.12``.
+
+Read :doc:`../reference/compatibility` for option differences, environment
+precedence, and free-threaded Python notes.

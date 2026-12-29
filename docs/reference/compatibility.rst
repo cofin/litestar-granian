@@ -1,5 +1,5 @@
-Compatibility & Behaviour
-=========================
+Compatibility & Behavior
+========================
 
 Package Requirements
 --------------------
@@ -37,6 +37,28 @@ option names to the child process group.
      - :option:`--access-log <litestar run --access-log>` or :option:`--no-access-log <litestar run --no-access-log>`
    * - :option:`--granian-access-log-fmt <litestar run --granian-access-log-fmt>`
      - :option:`--access-log-fmt <litestar run --access-log-fmt>`
+
+Granian Options That Differ
+---------------------------
+
+Most Granian CLI options are forwarded directly under their native names. These
+options differ from running ``granian`` directly:
+
+- ``--log`` and ``--log-level`` are exposed as :option:`--granian-log <litestar run --granian-log>` (with ``--granian-no-log``) and :option:`--granian-log-level <litestar run --granian-log-level>`.
+- ``--interface`` is omitted because ``litestar run`` always serves ASGI.
+- ``--factory`` is omitted because Litestar detects application factories automatically.
+- ``--blocking-threads`` and ``--blocking-threads-idle-timeout`` are omitted because Granian fixes them for ASGI runtimes.
+- :option:`--py-runtime <litestar run --py-runtime>` limits choices to ``asyncio``, ``trio``, ``tonio``, and ``tonio-colored`` (excluding ``gevent``, ``threading``, and ``tonio-gen``). ``tonio`` and ``tonio-colored`` are accepted by the CLI, but Litestar does not run on them as tested on Litestar 2 and 3.
+
+Free-Threaded Python
+--------------------
+
+On free-threaded Python builds (``3.14t`` and ``3.15t``):
+
+- Workers run as threads inside one process rather than separate processes.
+- :option:`--reload <litestar run --reload>` (and reload path/filter flags) and :option:`--workers-max-rss <litestar run --workers-max-rss>` are rejected before application loading.
+- :option:`--workers-kill-timeout <litestar run --workers-kill-timeout>` is omitted from Granian's child arguments and governs only the parent supervisor's hard-shutdown deadline. ``GRANIAN_WORKERS_KILL_TIMEOUT`` is also removed from the child environment so it does not fail startup.
+- Test graceful shutdown with multiple workers before deploying: free-threaded multi-worker runs can exit before every ASGI lifespan shutdown hook completes, and a ``SIGHUP`` reload can hang, so the server may then need a forced stop.
 
 Environment Precedence
 ----------------------

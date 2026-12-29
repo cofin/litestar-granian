@@ -12,13 +12,18 @@ import subprocess
 import tomllib
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any, cast
 from urllib.parse import unquote, urlsplit
 
+import anyio
+import httpx
 import pytest
 from click.testing import CliRunner
+from docs.examples import proxy_headers, static_provider
 
 import litestar_granian
 from litestar_granian.cli import run_command
+from litestar_granian.static import resolve_static_mounts
 from tools.docs.generate_cli_docs import main as generate_cli_main
 from tools.docs.generate_cli_docs import render_cli_reference
 
@@ -29,7 +34,9 @@ _CANONICAL_ARTIFACTS = {
     Path("__init__.py"),
     Path("app.py"),
     Path("logging.json"),
+    Path("proxy_headers.py"),
     Path("static/index.html"),
+    Path("static_provider.py"),
 }
 _ROOT_ICONS = (
     "favicon.ico",
@@ -297,6 +304,43 @@ def test_every_displayed_artifact_exists_is_referenced_and_is_exercisable() -> N
     logging.config.dictConfig(config)
     assert logging.getLogger("_granian").handlers
     assert (_EXAMPLES / "static" / "index.html").read_text(encoding="utf-8").strip() == "hello from static"
+
+
+def test_documented_static_provider_example_resolves_mount() -> None:
+    """Verify the static provider example app resolves its native mount."""
+    resolved = resolve_static_mounts(static_provider.app, static_mode="auto")
+    assert resolved is not None
+    assert resolved.routes == ("/assets",)
+    assert resolved.mounts == ((_EXAMPLES / "static").resolve(),)
+    assert resolved.directory_index == "index.html"
+
+
+@pytest.mark.parametrize(
+    ("client_host", "expected_client", "expected_scheme"),
+    [
+        ("127.0.0.1", "203.0.113.7", "https"),
+        ("192.0.2.1", "192.0.2.1", "http"),
+    ],
+)
+def test_documented_proxy_headers_example_checks_trusted_hosts(
+    client_host: str,
+    expected_client: str,
+    expected_scheme: str,
+) -> None:
+    """Verify proxy_headers example applies forwarded headers only for trusted clients."""
+
+    async def request_info() -> dict[str, str]:
+        transport = httpx.ASGITransport(app=cast("Any", proxy_headers.app), client=(client_host, 50000))
+        async with httpx.AsyncClient(transport=transport, base_url="http://example.com") as client:
+            response = await client.get(
+                "/",
+                headers={"X-Forwarded-For": "203.0.113.7", "X-Forwarded-Proto": "https"},
+            )
+            response.raise_for_status()
+            data: dict[str, str] = response.json()
+            return data
+
+    assert anyio.run(request_info) == {"client": expected_client, "scheme": expected_scheme}
 
 
 def test_documented_cli_recipes_parse(monkeypatch: pytest.MonkeyPatch) -> None:
