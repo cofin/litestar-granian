@@ -101,17 +101,10 @@ html.dark {
   height: 0;
 }
 
-html.light .highlight::-webkit-scrollbar-thumb,
-html.light .yue table::-webkit-scrollbar-thumb,
-html.light .sy-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgba(32, 34, 53, 0.22);
-  border-radius: 999px;
-}
-
-html.dark .highlight::-webkit-scrollbar-thumb,
-html.dark .yue table::-webkit-scrollbar-thumb,
-html.dark .sy-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgba(220, 223, 228, 0.22);
+html:is(.light, .dark) .highlight::-webkit-scrollbar-thumb,
+html:is(.light, .dark) .yue table::-webkit-scrollbar-thumb,
+html:is(.light, .dark) .sy-scrollbar::-webkit-scrollbar-thumb {
+  background-color: light-dark(rgba(32, 34, 53, 0.22), rgba(220, 223, 228, 0.22));
   border-radius: 999px;
 }
 
@@ -123,14 +116,9 @@ html.dark .sy-scrollbar::-webkit-scrollbar-thumb {
   border-top: 2px solid #edb641;
 }
 
-html.light .sy-head {
-  background-color: rgba(255, 255, 255, 0.92);
-  border-bottom: 1px solid #e2e8f0;
-}
-
-html.dark .sy-head {
-  background-color: rgba(19, 21, 34, 0.92);
-  border-bottom: 1px solid #262b44;
+html:is(.light, .dark) .sy-head {
+  background-color: light-dark(rgba(255, 255, 255, 0.92), rgba(19, 21, 34, 0.92));
+  border-bottom: 1px solid light-dark(#e2e8f0, #262b44);
 }
 
 .sy-head-brand {
@@ -152,12 +140,8 @@ html.dark .sy-head {
   white-space: nowrap;
 }
 
-html.light .sy-head-brand img + strong {
-  color: #202235;
-}
-
-html.dark .sy-head-brand img + strong {
-  color: #f8fafc;
+html:is(.light, .dark) .sy-head-brand img + strong {
+  color: light-dark(#202235, #f8fafc);
 }
 
 @media (max-width: 960px) {
@@ -198,27 +182,14 @@ html.dark .sy-head-brand img + strong {
   letter-spacing: 0.08em;
 }
 
-html.light .globaltoc .caption {
-  color: #202235;
+html:is(.light, .dark) .globaltoc .caption {
+  color: light-dark(#202235, #edb641);
 }
 
-html.dark .globaltoc .caption {
-  color: #edb641;
-}
-
-html.light .globaltoc > ul a.current {
-  color: #202235;
+html:is(.light, .dark) .globaltoc > ul a.current {
+  color: light-dark(#202235, #edb641);
   font-weight: 650;
-  background-color: rgba(237, 182, 65, 0.16);
-  border-radius: 0.375rem;
-  padding: 0.18rem 0.5rem;
-  margin-left: -0.5rem;
-}
-
-html.dark .globaltoc > ul a.current {
-  color: #edb641;
-  font-weight: 650;
-  background-color: rgba(237, 182, 65, 0.12);
+  background-color: light-dark(rgba(237, 182, 65, 0.16), rgba(237, 182, 65, 0.12));
   border-radius: 0.375rem;
   padding: 0.18rem 0.5rem;
   margin-left: -0.5rem;
@@ -230,14 +201,9 @@ html.dark .globaltoc li.toctree-l2.current {
   border-left-width: 2px;
 }
 
-html.light .globaltoc a:hover,
-html.light .localtoc > ul li > a:hover {
-  color: #202235;
-}
-
-html.dark .globaltoc a:hover,
-html.dark .localtoc > ul li > a:hover {
-  color: #ffd480;
+html:is(.light, .dark) .globaltoc a:hover,
+html:is(.light, .dark) .localtoc > ul li > a:hover {
+  color: light-dark(#202235, #ffd480);
 }
 
 .localtoc > h3 {
@@ -247,12 +213,8 @@ html.dark .localtoc > ul li > a:hover {
   letter-spacing: 0.07em;
 }
 
-html.light .localtoc > h3 {
-  color: #202235;
-}
-
-html.dark .localtoc > h3 {
-  color: #edb641;
+html:is(.light, .dark) .localtoc > h3 {
+  color: light-dark(#202235, #edb641);
 }
 
 .localtoc > ul li.active > a {
@@ -262,12 +224,8 @@ html.dark .localtoc > h3 {
   margin-left: -0.65rem;
 }
 
-html.light .localtoc > ul li.active > a {
-  color: #202235;
-}
-
-html.dark .localtoc > ul li.active > a {
-  color: #edb641;
+html:is(.light, .dark) .localtoc > ul li.active > a {
+  color: light-dark(#202235, #edb641);
 }
 
 /* =====================================================
@@ -358,12 +316,6 @@ html.light .yue a.lg-btn--primary {
   box-shadow: 0 2px 6px rgba(32, 34, 53, 0.16);
 }
 
-html.light .yue a.lg-btn--primary:hover {
-  background-color: #2b2e47;
-  border-color: #edb641;
-  color: #ffd480 !important;
-}
-
 html.dark .yue a.lg-btn--primary {
   background-color: #edb641;
   color: #131522 !important;
@@ -371,34 +323,22 @@ html.dark .yue a.lg-btn--primary {
   box-shadow: 0 2px 10px rgba(237, 182, 65, 0.22);
 }
 
-html.dark .yue a.lg-btn--primary:hover {
-  background-color: #ffd480;
-  border-color: #ffd480;
-  color: #131522 !important;
+html:is(.light, .dark) .yue a.lg-btn--primary:hover {
+  background-color: light-dark(#2b2e47, #ffd480);
+  border-color: light-dark(#edb641, #ffd480);
+  color: light-dark(#ffd480, #131522) !important;
 }
 
-html.light .yue a.lg-btn--secondary {
-  background-color: #f8fafc;
-  color: #202235 !important;
-  border: 1px solid #cbd5e1;
+html:is(.light, .dark) .yue a.lg-btn--secondary {
+  background-color: light-dark(#f8fafc, #1b1f33);
+  color: light-dark(#202235, #f8fafc) !important;
+  border: 1px solid light-dark(#cbd5e1, #323859);
 }
 
-html.light .yue a.lg-btn--secondary:hover {
-  background-color: #ffffff;
+html:is(.light, .dark) .yue a.lg-btn--secondary:hover {
+  background-color: light-dark(#ffffff, #232842);
   border-color: #edb641;
-  color: #202235 !important;
-}
-
-html.dark .yue a.lg-btn--secondary {
-  background-color: #1b1f33;
-  color: #f8fafc !important;
-  border: 1px solid #323859;
-}
-
-html.dark .yue a.lg-btn--secondary:hover {
-  background-color: #232842;
-  border-color: #edb641;
-  color: #ffd480 !important;
+  color: light-dark(#202235, #ffd480) !important;
 }
 
 html.light .sd-card {
@@ -427,106 +367,59 @@ html.dark .sd-card.sd-card-hover:hover {
   transform: translateY(-1px);
 }
 
-html.light .sd-card .sd-card-title {
-  color: #202235;
-}
-
-html.dark .sd-card .sd-card-title {
-  color: #f8fafc;
+html:is(.light, .dark) .sd-card .sd-card-title {
+  color: light-dark(#202235, #f8fafc);
 }
 
 /* =====================================================
  * Prose Links, Inline Code & Clickable Code Pills
  * ===================================================== */
 
-html.light .yue a:not(.headerlink):not(.lg-btn):not(.sd-card-hover):not(:has(> code:only-child)):not(code a) {
-  color: #1d4ed8;
+html:is(.light, .dark) .yue a:not(.headerlink):not(.lg-btn):not(.sd-card-hover):not(:has(> code:only-child)):not(code a) {
+  color: light-dark(#1d4ed8, #60a5fa);
   text-decoration: underline;
   text-underline-offset: 0.18em;
   text-decoration-thickness: 1px;
 }
 
-html.light .yue a:not(.headerlink):not(.lg-btn):not(.sd-card-hover):not(:has(> code:only-child)):not(code a):hover {
-  color: #1e40af;
+html:is(.light, .dark) .yue a:not(.headerlink):not(.lg-btn):not(.sd-card-hover):not(:has(> code:only-child)):not(code a):hover {
+  color: light-dark(#1e40af, #93c5fd);
 }
 
-html.dark .yue a:not(.headerlink):not(.lg-btn):not(.sd-card-hover):not(:has(> code:only-child)):not(code a) {
-  color: #60a5fa;
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-  text-decoration-thickness: 1px;
-}
-
-html.dark .yue a:not(.headerlink):not(.lg-btn):not(.sd-card-hover):not(:has(> code:only-child)):not(code a):hover {
-  color: #93c5fd;
-}
-
-html.light code.literal {
-  background-color: #f1f5f9;
+html:is(.light, .dark) code.literal {
+  background-color: light-dark(#f1f5f9, #222740);
   border: none;
-  color: #1e293b;
+  color: light-dark(#1e293b, #f1f5f9);
   padding: 0.14em 0.4em;
   border-radius: 0.3rem;
   font-size: 0.875em;
 }
 
-html.dark code.literal {
-  background-color: #222740;
-  border: none;
-  color: #f1f5f9;
-  padding: 0.14em 0.4em;
-  border-radius: 0.3rem;
-  font-size: 0.875em;
-}
-
-html.light a > code.literal {
-  background-color: rgba(29, 78, 216, 0.065);
-  border: 1px solid rgba(29, 78, 216, 0.26);
-  color: #1d4ed8;
+html:is(.light, .dark) a > code.literal {
+  background-color: light-dark(rgba(29, 78, 216, 0.065), rgba(96, 165, 250, 0.11));
+  border: 1px solid light-dark(rgba(29, 78, 216, 0.26), rgba(96, 165, 250, 0.34));
+  color: light-dark(#1d4ed8, #60a5fa);
   text-decoration: none;
 }
 
-html.light a:hover > code.literal {
-  background-color: rgba(29, 78, 216, 0.12);
-  border-color: rgba(29, 78, 216, 0.48);
-  color: #1e40af;
-}
-
-html.dark a > code.literal {
-  background-color: rgba(96, 165, 250, 0.11);
-  border: 1px solid rgba(96, 165, 250, 0.34);
-  color: #60a5fa;
-  text-decoration: none;
-}
-
-html.dark a:hover > code.literal {
-  background-color: rgba(96, 165, 250, 0.2);
-  border-color: rgba(96, 165, 250, 0.56);
-  color: #93c5fd;
+html:is(.light, .dark) a:hover > code.literal {
+  background-color: light-dark(rgba(29, 78, 216, 0.12), rgba(96, 165, 250, 0.2));
+  border-color: light-dark(rgba(29, 78, 216, 0.48), rgba(96, 165, 250, 0.56));
+  color: light-dark(#1e40af, #93c5fd);
 }
 
 /* =====================================================
  * Sphinx-Design Tabs
  * ===================================================== */
 
-html.light .yue .sd-tab-set > input:checked + label {
-  color: #202235;
+html:is(.light, .dark) .yue .sd-tab-set > input:checked + label {
+  color: light-dark(#202235, #edb641);
   font-weight: 650;
   border-bottom-color: #edb641;
 }
 
-html.light .yue .sd-tab-set > label:hover {
-  color: #202235;
-}
-
-html.dark .yue .sd-tab-set > input:checked + label {
-  color: #edb641;
-  font-weight: 650;
-  border-bottom-color: #edb641;
-}
-
-html.dark .yue .sd-tab-set > label:hover {
-  color: #ffd480;
+html:is(.light, .dark) .yue .sd-tab-set > label:hover {
+  color: light-dark(#202235, #ffd480);
 }
 
 /* =====================================================
@@ -540,12 +433,8 @@ html.dark .yue .sd-tab-set > label:hover {
   overflow-x: auto;
 }
 
-html.light .yue .table-wrapper:not(.ghost):not(.autosummary) {
-  border: 1px solid #e2e8f0;
-}
-
-html.dark .yue .table-wrapper:not(.ghost):not(.autosummary) {
-  border: 1px solid #2b314f;
+html:is(.light, .dark) .yue .table-wrapper:not(.ghost):not(.autosummary) {
+  border: 1px solid light-dark(#e2e8f0, #2b314f);
 }
 
 .yue .table-wrapper table.docutils {
@@ -556,17 +445,9 @@ html.dark .yue .table-wrapper:not(.ghost):not(.autosummary) {
   font-size: 0.92rem;
 }
 
-html.light .yue table.docutils thead th {
-  background-color: #f8fafc;
-  color: #202235;
-  font-weight: 650;
-  border-bottom: 2px solid #edb641;
-  padding: 0.65rem 0.85rem;
-}
-
-html.dark .yue table.docutils thead th {
-  background-color: #1b1f33;
-  color: #f8fafc;
+html:is(.light, .dark) .yue table.docutils thead th {
+  background-color: light-dark(#f8fafc, #1b1f33);
+  color: light-dark(#202235, #f8fafc);
   font-weight: 650;
   border-bottom: 2px solid #edb641;
   padding: 0.65rem 0.85rem;
@@ -577,20 +458,12 @@ html.dark .yue table.docutils thead th {
   vertical-align: top;
 }
 
-html.light .yue table.docutils tbody tr + tr td {
-  border-top: 1px solid #e2e8f0;
+html:is(.light, .dark) .yue table.docutils tbody tr + tr td {
+  border-top: 1px solid light-dark(#e2e8f0, #252a42);
 }
 
-html.dark .yue table.docutils tbody tr + tr td {
-  border-top: 1px solid #252a42;
-}
-
-html.light .yue table.docutils tbody tr:hover td {
-  background-color: rgba(248, 250, 252, 0.85);
-}
-
-html.dark .yue table.docutils tbody tr:hover td {
-  background-color: rgba(32, 34, 53, 0.65);
+html:is(.light, .dark) .yue table.docutils tbody tr:hover td {
+  background-color: light-dark(rgba(248, 250, 252, 0.85), rgba(32, 34, 53, 0.65));
 }
 
 /* =====================================================
@@ -629,17 +502,9 @@ html.dark .admonition.seealso {
   margin-bottom: 1.15rem;
 }
 
-html.light .yue dt.sig {
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-left: 3px solid #edb641;
-  padding: 0.5rem 0.85rem 0.5rem 1rem;
-  margin-bottom: 0.5rem;
-}
-
-html.dark .yue dt.sig {
-  background-color: #181b2c;
-  border: 1px solid #2b314f;
+html:is(.light, .dark) .yue dt.sig {
+  background-color: light-dark(#f8fafc, #181b2c);
+  border: 1px solid light-dark(#e2e8f0, #2b314f);
   border-left: 3px solid #edb641;
   padding: 0.5rem 0.85rem 0.5rem 1rem;
   margin-bottom: 0.5rem;
@@ -650,14 +515,8 @@ html.dark .yue dt.sig {
   border-bottom: none;
 }
 
-html.light .yue dt.sig + dd {
-  border-left: 1px solid #e2e8f0;
-  padding-left: 1.05rem;
-  margin-left: 0.6rem;
-}
-
-html.dark .yue dt.sig + dd {
-  border-left: 1px solid #262b44;
+html:is(.light, .dark) .yue dt.sig + dd {
+  border-left: 1px solid light-dark(#e2e8f0, #262b44);
   padding-left: 1.05rem;
   margin-left: 0.6rem;
 }
@@ -684,16 +543,10 @@ html.dark .yue dt.sig + dd {
   overflow-x: auto;
 }
 
-html.light .yue pre.mermaid,
-html.light .yue div.mermaid {
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
-}
-
-html.dark .yue pre.mermaid,
-html.dark .yue div.mermaid {
-  background-color: #16192b;
-  border: 1px solid #2b314f;
+html:is(.light, .dark) .yue pre.mermaid,
+html:is(.light, .dark) .yue div.mermaid {
+  background-color: light-dark(#f8fafc, #16192b);
+  border: 1px solid light-dark(#e2e8f0, #2b314f);
 }
 
 html.dark pre.mermaid > svg,

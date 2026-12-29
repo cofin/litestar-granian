@@ -33,42 +33,45 @@
 }
 
 /* =====================================================
- * Light Mode Syntax Palette
+ * Light & Dark Mode Syntax Palettes (Litestar Deep Navy & Gold)
  * ===================================================== */
 
-html.light .highlight {
-  background-color: #f8fafc !important;
-  border: 1px solid #e2e8f0;
+html:is(.light, .dark) .highlight {
+  background-color: light-dark(#f8fafc, #171a2b) !important;
+  border: 1px solid light-dark(#e2e8f0, #292e4a);
 }
 
-html.light .highlight pre {
+html:is(.light, .dark) .highlight pre {
   background-color: transparent !important;
-  color: #1e293b;
+  color: light-dark(#1e293b, #e2e8f0);
 }
 
-html.light .highlight .hll {
-  background-color: rgba(237, 182, 65, 0.2);
+html:is(.light, .dark) .highlight .hll {
+  background-color: light-dark(rgba(237, 182, 65, 0.2), rgba(237, 182, 65, 0.16));
   display: block;
   margin: 0 -1.15rem;
   padding: 0 1.15rem;
 }
 
-html.light .highlight .n,
-html.light .highlight .nn,
-html.light .highlight .nx,
-html.light .highlight .nl,
-html.light .highlight .p,
-html.light .highlight .o {
-  color: #1e293b !important;
+html:is(.light, .dark) .highlight .n,
+html:is(.light, .dark) .highlight .nx,
+html:is(.light, .dark) .highlight .nl,
+html:is(.light, .dark) .highlight .p {
+  color: light-dark(#1e293b, #e2e8f0) !important;
 }
 
-html.light .highlight .k,
-html.light .highlight .kd,
-html.light .highlight .kn,
-html.light .highlight .kp,
-html.light .highlight .kr,
-html.light .highlight .ow {
-  color: #6d28d9 !important;
+html:is(.light, .dark) .highlight .nn,
+html:is(.light, .dark) .highlight .o {
+  color: light-dark(#1e293b, #cbd5e1) !important;
+}
+
+html:is(.light, .dark) .highlight .k,
+html:is(.light, .dark) .highlight .kd,
+html:is(.light, .dark) .highlight .kn,
+html:is(.light, .dark) .highlight .kp,
+html:is(.light, .dark) .highlight .kr,
+html:is(.light, .dark) .highlight .ow {
+  color: light-dark(#6d28d9, #c4b5fd) !important;
   font-weight: 600;
 }
 
@@ -79,191 +82,78 @@ html.light .highlight .bp {
   font-weight: 600;
 }
 
-html.light .highlight .nc,
-html.light .highlight .ne {
-  color: #9a5200 !important;
-  font-weight: 600;
-}
-
-html.light .highlight .nf,
-html.light .highlight .fm {
-  color: #1d4ed8 !important;
-  font-weight: 600;
-}
-
-html.light .highlight .nb {
-  color: #0f766e !important;
-}
-
-html.light .highlight .\6e d {
-  color: #92400e !important;
-  font-weight: 600;
-}
-
-html.light .highlight .na,
-html.light .highlight .nv,
-html.light .highlight .vc,
-html.light .highlight .vg,
-html.light .highlight .vi {
-  color: #92400e !important;
-}
-
-html.light .highlight .s,
-html.light .highlight .s1,
-html.light .highlight .s2,
-html.light .highlight .sa,
-html.light .highlight .sb,
-html.light .highlight .sc,
-html.light .highlight .sh,
-html.light .highlight .sx {
-  color: #15803d !important;
-}
-
-html.light .highlight .si,
-html.light .highlight .se {
-  color: #be123c !important;
-}
-
-html.light .highlight .sd,
-html.light .highlight .c,
-html.light .highlight .c1,
-html.light .highlight .cm,
-html.light .highlight .ch,
-html.light .highlight .cp,
-html.light .highlight .cpf {
-  color: #526071 !important;
-  font-style: italic;
-}
-
-html.light .highlight .m,
-html.light .highlight .mi,
-html.light .highlight .mf,
-html.light .highlight .mh,
-html.light .highlight .mo,
-html.light .highlight .il {
-  color: #b45309 !important;
-}
-
-html.light .highlight .nt {
-  color: #1d4ed8 !important;
-  font-weight: 600;
-}
-
-/* =====================================================
- * Dark Mode Syntax Palette (Litestar Deep Navy & Gold)
- * ===================================================== */
-
-html.dark .highlight {
-  background-color: #171a2b !important;
-  border: 1px solid #292e4a;
-}
-
-html.dark .highlight pre {
-  background-color: transparent !important;
-  color: #e2e8f0;
-}
-
-html.dark .highlight .hll {
-  background-color: rgba(237, 182, 65, 0.16);
-  display: block;
-  margin: 0 -1.15rem;
-  padding: 0 1.15rem;
-}
-
-html.dark .highlight .n,
-html.dark .highlight .nx,
-html.dark .highlight .nl,
-html.dark .highlight .p {
-  color: #e2e8f0 !important;
-}
-
-html.dark .highlight .nn,
-html.dark .highlight .o {
-  color: #cbd5e1 !important;
-}
-
-html.dark .highlight .k,
-html.dark .highlight .kd,
-html.dark .highlight .kn,
-html.dark .highlight .kp,
-html.dark .highlight .kr,
-html.dark .highlight .ow {
-  color: #c4b5fd !important;
-  font-weight: 600;
-}
-
 html.dark .highlight .kc,
 html.dark .highlight .kt,
 html.dark .highlight .bp {
   color: #7dd3fc !important;
 }
 
-html.dark .highlight .nc,
-html.dark .highlight .ne {
-  color: #edb641 !important;
+html:is(.light, .dark) .highlight .nc,
+html:is(.light, .dark) .highlight .ne {
+  color: light-dark(#9a5200, #edb641) !important;
   font-weight: 600;
 }
 
-html.dark .highlight .nf,
-html.dark .highlight .fm {
-  color: #60a5fa !important;
+html:is(.light, .dark) .highlight .nf,
+html:is(.light, .dark) .highlight .fm {
+  color: light-dark(#1d4ed8, #60a5fa) !important;
   font-weight: 600;
 }
 
-html.dark .highlight .nb {
-  color: #5eead4 !important;
+html:is(.light, .dark) .highlight .nb {
+  color: light-dark(#0f766e, #5eead4) !important;
 }
 
-html.dark .highlight .\6e d {
-  color: #ffd480 !important;
+html:is(.light, .dark) .highlight .\6e d {
+  color: light-dark(#92400e, #ffd480) !important;
   font-weight: 600;
 }
 
-html.dark .highlight .na,
-html.dark .highlight .nv,
-html.dark .highlight .vc,
-html.dark .highlight .vg,
-html.dark .highlight .vi {
-  color: #ffd480 !important;
+html:is(.light, .dark) .highlight .na,
+html:is(.light, .dark) .highlight .nv,
+html:is(.light, .dark) .highlight .vc,
+html:is(.light, .dark) .highlight .vg,
+html:is(.light, .dark) .highlight .vi {
+  color: light-dark(#92400e, #ffd480) !important;
 }
 
-html.dark .highlight .s,
-html.dark .highlight .s1,
-html.dark .highlight .s2,
-html.dark .highlight .sa,
-html.dark .highlight .sb,
-html.dark .highlight .sc,
-html.dark .highlight .sh,
-html.dark .highlight .sx {
-  color: #86efac !important;
+html:is(.light, .dark) .highlight .s,
+html:is(.light, .dark) .highlight .s1,
+html:is(.light, .dark) .highlight .s2,
+html:is(.light, .dark) .highlight .sa,
+html:is(.light, .dark) .highlight .sb,
+html:is(.light, .dark) .highlight .sc,
+html:is(.light, .dark) .highlight .sh,
+html:is(.light, .dark) .highlight .sx {
+  color: light-dark(#15803d, #86efac) !important;
 }
 
-html.dark .highlight .si,
-html.dark .highlight .se {
-  color: #fda4af !important;
+html:is(.light, .dark) .highlight .si,
+html:is(.light, .dark) .highlight .se {
+  color: light-dark(#be123c, #fda4af) !important;
 }
 
-html.dark .highlight .sd,
-html.dark .highlight .c,
-html.dark .highlight .c1,
-html.dark .highlight .cm,
-html.dark .highlight .ch,
-html.dark .highlight .cp,
-html.dark .highlight .cpf {
-  color: #94a3b8 !important;
+html:is(.light, .dark) .highlight .sd,
+html:is(.light, .dark) .highlight .c,
+html:is(.light, .dark) .highlight .c1,
+html:is(.light, .dark) .highlight .cm,
+html:is(.light, .dark) .highlight .ch,
+html:is(.light, .dark) .highlight .cp,
+html:is(.light, .dark) .highlight .cpf {
+  color: light-dark(#526071, #94a3b8) !important;
   font-style: italic;
 }
 
-html.dark .highlight .m,
-html.dark .highlight .mi,
-html.dark .highlight .mf,
-html.dark .highlight .mh,
-html.dark .highlight .mo,
-html.dark .highlight .il {
-  color: #fdba74 !important;
+html:is(.light, .dark) .highlight .m,
+html:is(.light, .dark) .highlight .mi,
+html:is(.light, .dark) .highlight .mf,
+html:is(.light, .dark) .highlight .mh,
+html:is(.light, .dark) .highlight .mo,
+html:is(.light, .dark) .highlight .il {
+  color: light-dark(#b45309, #fdba74) !important;
 }
 
-html.dark .highlight .nt {
-  color: #edb641 !important;
+html:is(.light, .dark) .highlight .nt {
+  color: light-dark(#1d4ed8, #edb641) !important;
   font-weight: 600;
 }
