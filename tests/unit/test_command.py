@@ -13,7 +13,7 @@ from typing import Any
 import granian.cli as granian_cli
 import pytest
 from click import Parameter, UsageError
-from granian.constants import HTTPModes, Loops
+from granian.constants import HTTPModes, Loops, PyRuntimes, SSLCipherSuites, SSLProtocols
 from granian.log import LogLevels
 
 from litestar_granian import command
@@ -98,20 +98,22 @@ def test_event_loop_values_are_forwarded_verbatim(loop: Loops) -> None:
 
 
 @pytest.mark.parametrize(
-    ("http", "has_http1", "has_http2", "ws_flag"),
+    ("http", "has_http1", "has_http2", "ws_enabled", "ws_flag"),
     [
-        (HTTPModes.auto, True, True, "--ws"),
-        (HTTPModes.http1, True, False, "--ws"),
-        (HTTPModes.http2, False, True, "--no-ws"),
+        (HTTPModes.auto, True, True, True, "--ws"),
+        (HTTPModes.http1, True, False, True, "--ws"),
+        (HTTPModes.http2, False, True, True, "--ws"),
+        (HTTPModes.http2, False, True, False, "--no-ws"),
     ],
 )
 def test_http_mode_forwards_only_compatible_settings(
     http: HTTPModes,
     has_http1: bool,
     has_http2: bool,
+    ws_enabled: bool,
     ws_flag: str,
 ) -> None:
-    argv = _argv(http=http)
+    argv = _argv(http=http, ws_enabled=ws_enabled)
 
     assert any(arg.startswith("--http1-buffer-size=") for arg in argv) is has_http1
     assert any(arg.startswith("--http2-max-frame-size=") for arg in argv) is has_http2
@@ -144,6 +146,10 @@ def test_worker_lifecycle_and_runtime_options_are_forwarded(tmp_path: Path) -> N
         blocking_threads_idle_timeout=45,
         runtime_threads=3,
         runtime_blocking_threads=2,
+        py_runtime=PyRuntimes.asyncio,
+        py_runtime_threads=2,
+        backpressure_timeout=2500,
+        backpressure_response="429",
         workers_lifetime=3600,
         workers_kill_timeout=5,
         workers_max_rss=512,
@@ -158,11 +164,71 @@ def test_worker_lifecycle_and_runtime_options_are_forwarded(tmp_path: Path) -> N
     assert "--blocking-threads-idle-timeout=45" in argv
     assert "--runtime-threads=3" in argv
     assert "--runtime-blocking-threads=2" in argv
+    assert "--py-runtime=asyncio" in argv
+    assert "--py-runtime-threads=2" in argv
+    assert "--backpressure-timeout=2500" in argv
+    assert "--backpressure-response=429" in argv
     assert "--workers-lifetime=3600" in argv
-    assert "--workers-kill-timeout=5" in argv
+    assert ("--workers-kill-timeout=5" in argv) is (not command._is_free_threaded_build())
     assert "--workers-max-rss=512" in argv
     assert "--rss-sample-interval=10" in argv
     assert "--rss-samples=3" in argv
+    assert not any(arg.startswith("--task-impl") for arg in argv)
+
+
+@pytest.mark.parametrize(("free_threaded", "expected"), [(False, True), (True, False)])
+def test_workers_kill_timeout_is_omitted_on_free_threaded_builds(
+    free_threaded: bool,
+    expected: bool,
+) -> None:
+    built = _build_granian_command(_env(), _options(workers_kill_timeout=5), free_threaded=free_threaded)
+    try:
+        assert ("--workers-kill-timeout=5" in built.argv) is expected
+    finally:
+        built.cleanup()
+
+
+def test_granian_3_options_forward_and_parse_through_granian_cli(tmp_path: Path) -> None:
+    certificate = tmp_path / "cert.pem"
+    keyfile = tmp_path / "key.pem"
+    certificate.write_text("certificate")
+    keyfile.write_text("key")
+    ciphers = (
+        SSLCipherSuites.tls13_aes_256_gcm_sha384,
+        SSLCipherSuites.tls12_ecdhe_ecdsa_with_aes_256_gcm_sha384,
+    )
+    built = _build_granian_command(
+        _env(),
+        _options(
+            py_runtime=PyRuntimes.asyncio,
+            py_runtime_threads=2,
+            backpressure_timeout=1500,
+            backpressure_response="429",
+            ssl_certificate=certificate,
+            ssl_keyfile=keyfile,
+            ssl_protocol_min=SSLProtocols.tls12,
+            ssl_ciphers=ciphers,
+        ),
+    )
+    try:
+        assert "--py-runtime=asyncio" in built.argv
+        assert "--py-runtime-threads=2" in built.argv
+        assert "--backpressure-timeout=1500" in built.argv
+        assert "--backpressure-response=429" in built.argv
+        assert "--ssl-ciphers=TLS13_AES_256_GCM_SHA384" in built.argv
+        assert "--ssl-ciphers=TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384" in built.argv
+        ctx = granian_cli.cli.make_context("granian", built.argv[3:])
+        assert ctx.params["py_runtime"] is PyRuntimes.asyncio
+        assert ctx.params["py_runtime_threads"] == 2
+        assert ctx.params["backpressure_timeout"] == 1500
+        assert ctx.params["backpressure_response"] == "429"
+        assert ctx.params["ssl_ciphers"] == ciphers
+    finally:
+        built.cleanup()
+
+
+def test_removed_task_impl_option_is_not_exposed() -> None:
+    assert "--task-impl" not in _PLUGIN_LONG_OPTIONS
 
 
 def test_working_directory_env_files_metrics_and_uds_are_forwarded(tmp_path: Path) -> None:
@@ -349,6 +415,35 @@ def test_existing_certificate_and_key_pass_validation(tmp_path: Path) -> None:
     keyfile.write_text("key")
 
     _validate(ssl_certificate=certificate, ssl_keyfile=keyfile)
+
+
+def test_tls13_requires_at_least_one_tls13_cipher_suite(tmp_path: Path) -> None:
+    certificate = tmp_path / "cert.pem"
+    keyfile = tmp_path / "key.pem"
+    certificate.write_text("certificate")
+    keyfile.write_text("key")
+    tls12_only = (SSLCipherSuites.tls12_ecdhe_ecdsa_with_aes_256_gcm_sha384,)
+
+    with pytest.raises(UsageError, match=r"TLS 1\.3 cipher suite"):
+        _validate(
+            ssl_certificate=certificate,
+            ssl_keyfile=keyfile,
+            ssl_protocol_min=SSLProtocols.tls13,
+            ssl_ciphers=tls12_only,
+        )
+
+    _validate(
+        ssl_certificate=certificate,
+        ssl_keyfile=keyfile,
+        ssl_protocol_min=SSLProtocols.tls12,
+        ssl_ciphers=tls12_only,
+    )
+    _validate(
+        ssl_certificate=certificate,
+        ssl_keyfile=keyfile,
+        ssl_protocol_min=SSLProtocols.tls13,
+        ssl_ciphers=(SSLCipherSuites.tls13_aes_256_gcm_sha384, *tls12_only),
+    )
 
 
 def test_v016_help_preserves_litestar_and_deprecated_compatibility_options() -> None:

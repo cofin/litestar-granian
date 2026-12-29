@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import sysconfig
 import tempfile
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -31,12 +32,26 @@ class _GranianCommand:
             path.unlink(missing_ok=True)
 
 
-def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _GranianCommand:
+def _is_free_threaded_build() -> bool:
+    return bool(sysconfig.get_config_var("Py_GIL_DISABLED") == 1)
+
+
+def _build_granian_command(
+    env: "LitestarEnv",
+    options: Mapping[str, Any],
+    *,
+    free_threaded: bool | None = None,
+) -> _GranianCommand:
     """Build one native Granian command from the Litestar-facing options.
+
+    On free-threaded Python builds Granian rejects ``--workers-kill-timeout``
+    with a configuration error, so the flag is omitted from child argv while
+    the parent supervisor retains the configured hard-shutdown deadline.
 
     Returns:
         A command and any temporary files that must be cleaned up after use.
     """
+    is_free_threaded = _is_free_threaded_build() if free_threaded is None else free_threaded
     runner_module, environment, pass_fds = _compatibility_process(options)
     argv = [sys.executable, "-m", runner_module, env.app_path, "--interface=asgi"]
 
@@ -51,10 +66,13 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
     _add_value(argv, "runtime-threads", options.get("runtime_threads"))
     _add_value(argv, "runtime-blocking-threads", options.get("runtime_blocking_threads"))
     _add_value(argv, "runtime-mode", options.get("runtime_mode"))
+    _add_value(argv, "py-runtime", options.get("py_runtime"))
+    _add_value(argv, "py-runtime-threads", options.get("py_runtime_threads"))
     _add_value(argv, "loop", options.get("loop"))
-    _add_value(argv, "task-impl", options.get("task_impl"))
     _add_value(argv, "backlog", options.get("backlog"))
     _add_value(argv, "backpressure", options.get("backpressure"))
+    _add_value(argv, "backpressure-timeout", options.get("backpressure_timeout"))
+    _add_value(argv, "backpressure-response", options.get("backpressure_response"))
 
     http_value = _value(options.get("http"))
     if http_value in {"auto", "1"}:
@@ -76,7 +94,7 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
         _add_value(argv, "http2-max-frame-size", options.get("http2_max_frame_size"))
         _add_value(argv, "http2-max-headers-size", options.get("http2_max_headers_size"))
         _add_value(argv, "http2-max-send-buffer-size", options.get("http2_max_send_buffer_size"))
-    _add_bool(argv, "ws", False if http_value == "2" else options.get("ws_enabled"))
+    _add_bool(argv, "ws", options.get("ws_enabled"))
 
     _add_bool(argv, "log", options.get("log_enabled"))
     _add_value(argv, "log-level", options.get("log_level"))
@@ -86,6 +104,7 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
     _add_value(argv, "ssl-keyfile", options.get("ssl_keyfile"), absolute_path=True)
     _add_value(argv, "ssl-keyfile-password", options.get("ssl_keyfile_password"))
     _add_value(argv, "ssl-protocol-min", options.get("ssl_protocol_min"))
+    _add_repeated(argv, "ssl-ciphers", options.get("ssl_ciphers"))
     _add_value(argv, "ssl-ca", options.get("ssl_ca"), absolute_path=True)
     _add_repeated(argv, "ssl-crl", options.get("ssl_crl"), absolute_path=True)
     _add_bool(argv, "ssl-client-verify", options.get("ssl_client_verify"))
@@ -94,7 +113,8 @@ def _build_granian_command(env: "LitestarEnv", options: Mapping[str, Any]) -> _G
     _add_bool(argv, "respawn-failed-workers", options.get("respawn_failed_workers"))
     _add_value(argv, "respawn-interval", options.get("respawn_interval"))
     _add_value(argv, "workers-lifetime", options.get("workers_lifetime"))
-    _add_value(argv, "workers-kill-timeout", options.get("workers_kill_timeout"))
+    if not is_free_threaded:
+        _add_value(argv, "workers-kill-timeout", options.get("workers_kill_timeout"))
     _add_value(argv, "workers-max-rss", options.get("workers_max_rss"))
     _add_value(argv, "rss-sample-interval", options.get("rss_sample_interval"))
     _add_value(argv, "rss-samples", options.get("rss_samples"))

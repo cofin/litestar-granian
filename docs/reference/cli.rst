@@ -102,11 +102,27 @@ Network binding, socket handoff, HTTP/WebSocket protocol toggles, and process me
 
 .. option:: --backpressure <backpressure>
 
-   Maximum number of requests to process concurrently (per worker)
+   Maximum number of requests queued for the Python interpreter (per worker)
 
    .. rst-class:: granian-option-meta
 
    *Type:* ``integer range`` | *Default:* ``backlog/workers`` | *Env:* ``GRANIAN_BACKPRESSURE``
+
+.. option:: --backpressure-timeout <backpressure-timeout>
+
+   Sets a timeout (in milliseconds) for requests waiting on backpressure
+
+   .. rst-class:: granian-option-meta
+
+   *Type:* ``integer range`` | *Default:* ``1000`` | *Env:* ``GRANIAN_BACKPRESSURE_TIMEOUT``
+
+.. option:: --backpressure-response <backpressure-response>
+
+   HTTP status code to respond with when the backpressure timeout expires
+
+   .. rst-class:: granian-option-meta
+
+   *Type:* ``choice`` | *Choices:* ``429``, ``503``, ``524`` | *Default:* ``503`` | *Env:* ``GRANIAN_BACKPRESSURE_RESPONSE``
 
 .. option:: --working-dir <working-dir>
 
@@ -161,6 +177,22 @@ Granian worker concurrency, Rust tokio runtime threads, blocking thread pools, e
 
    *Type:* ``choice`` | *Choices:* ``auto``, ``mt``, ``st`` | *Default:* ``auto`` | *Env:* ``GRANIAN_RUNTIME_MODE``
 
+.. option:: --py-runtime <py-runtime>
+
+   Python runtime to use
+
+   .. rst-class:: granian-option-meta
+
+   *Type:* ``choice`` | *Choices:* ``asyncio``, ``gevent``, ``tonio``, ``tonio-colored``, ``tonio-gen``, ``threading``, ``trio`` | *Env:* ``GRANIAN_PY_RUNTIME``
+
+.. option:: --py-runtime-threads <py-runtime-threads>
+
+   Number of Python runtime threads
+
+   .. rst-class:: granian-option-meta
+
+   *Type:* ``integer range`` | *Default:* ``1`` | *Env:* ``GRANIAN_PY_RUNTIME_THREADS``
+
 .. option:: --runtime-threads <runtime-threads>
 
    Number of Rust network I/O threads per worker; does not control Python application parallelism
@@ -199,15 +231,7 @@ Granian worker concurrency, Rust tokio runtime threads, blocking thread pools, e
 
    .. rst-class:: granian-option-meta
 
-   *Type:* ``choice`` | *Choices:* ``auto``, ``asyncio``, ``rloop``, ``uvloop``, ``winloop`` | *Default:* ``auto`` | *Env:* ``GRANIAN_LOOP``
-
-.. option:: --task-impl <task-impl>
-
-   Async task implementation to use
-
-   .. rst-class:: granian-option-meta
-
-   *Type:* ``choice`` | *Choices:* ``asyncio``, ``rust`` | *Default:* ``asyncio`` | *Env:* ``GRANIAN_TASK_IMPL``
+   *Type:* ``choice`` | *Choices:* ``auto``, ``asyncio``, ``rloop``, ``uvloop``, ``winloop``, ``zuvloop`` | *Default:* ``auto`` | *Env:* ``GRANIAN_LOOP``
 
 .. option:: --respawn-failed-workers, --no-respawn-failed-workers
 
@@ -405,6 +429,14 @@ Protocol-specific buffer and window tuning plus TLS certificate, key, and mTLS c
    .. rst-class:: granian-option-meta
 
    *Type:* ``choice`` | *Choices:* ``tls1.2``, ``tls1.3`` | *Default:* ``tls1.3`` | *Env:* ``GRANIAN_SSL_PROTOCOL_MIN``
+
+.. option:: --ssl-ciphers <cipher>
+
+   Set the supported SSL cipher suites (rustls names), in preference order.
+
+   .. rst-class:: granian-option-meta
+
+   *Type:* ``choice`` | *Choices:* ``TLS13_AES_256_GCM_SHA384``, ``TLS13_AES_128_GCM_SHA256``, ``TLS13_CHACHA20_POLY1305_SHA256``, ``TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384``, ``TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256``, ``TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256``, ``TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384``, ``TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256``, ``TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256`` | *Env:* ``GRANIAN_SSL_CIPHERS``
 
 .. option:: --ssl-ca <ssl-ca>
 

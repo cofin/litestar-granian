@@ -33,7 +33,7 @@ Signals and Exit Status
        Wait --> Lifespan["Unwind Litestar server_lifespan"]
 
 1. The first ``SIGINT`` or ``SIGTERM`` is forwarded to the Granian supervisor process.
-2. The parent waits for :option:`--workers-kill-timeout <litestar run --workers-kill-timeout>` plus five seconds.
+2. The parent waits for :option:`--workers-kill-timeout <litestar run --workers-kill-timeout>` plus five seconds (on free-threaded Python builds, Granian does not accept ``--workers-kill-timeout``, so the parent supervisor enforces the deadline directly).
 3. A second termination signal or an expired deadline forcefully terminates the Granian process group.
 4. Litestar unwinds its ``server_lifespan`` context managers before the parent exits.
 

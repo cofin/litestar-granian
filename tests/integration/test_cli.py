@@ -241,6 +241,33 @@ def test_ordinary_build_forwards_reload_and_worker_rss(
     assert "--workers-max-rss=256" in argv
 
 
+def test_free_threaded_build_omits_workers_kill_timeout_from_granian_argv(
+    runner: CliRunner,
+    root_command: LitestarGroup,
+    app_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_supervised = MagicMock(return_value=0)
+    monkeypatch.setattr(cli, "_is_free_threaded_build", lambda: True, raising=False)
+    monkeypatch.setattr(cli, "_run_supervised", run_supervised)
+
+    result = runner.invoke(
+        root_command,
+        [
+            "--app",
+            f"{app_file.stem}:app",
+            "run",
+            "--workers-kill-timeout",
+            "2",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    argv = run_supervised.call_args.args[1].argv
+    assert not any(arg.startswith("--workers-kill-timeout") for arg in argv)
+    assert run_supervised.call_args.kwargs["workers_kill_timeout"] == 2
+
+
 @pytest.mark.parametrize(("args", "env"), [(["--pdb"], {}), ([], {"LITESTAR_PDB": "true"})])
 @pytest.mark.filterwarnings("ignore:Python Debugger on exception enabled")
 def test_pdb_matches_litestar_run_behavior(
@@ -653,8 +680,14 @@ def test_build_options_match_the_declared_command_parameters(
     keyfile = tmp_path / "key.pem"
     observed: dict[str, Any] = {}
 
-    def build_granian_command(env: Any, options: dict[str, Any]) -> Any:
+    def build_granian_command(
+        env: Any,
+        options: dict[str, Any],
+        *,
+        free_threaded: bool | None = None,
+    ) -> Any:
         observed.update(options)
+        assert free_threaded is False
         return SimpleNamespace(argv=[], environment={}, pass_fds=(), cleanup=lambda: None)
 
     monkeypatch.setattr(cli, "create_ssl_files", MagicMock(return_value=(str(certificate), str(keyfile))))

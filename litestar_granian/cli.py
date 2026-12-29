@@ -2,18 +2,17 @@
 
 import os
 import sys
-import sysconfig
 from collections.abc import Callable
 from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from click import UsageError
+from click import Choice, UsageError
 from click.core import ParameterSource
 from click.exceptions import Exit
 from granian.cli import Duration, OctalIntType, _pretty_print_default
 from granian.cli import EnumType as GranianEnumType
-from granian.constants import HTTPModes, Loops, RuntimeModes, SSLProtocols, TaskImpl
+from granian.constants import HTTPModes, Loops, PyRuntimes, RuntimeModes, SSLCipherSuites, SSLProtocols
 from granian.http import HTTP1Settings, HTTP2Settings
 from granian.log import LogLevels
 from litestar.cli._utils import (
@@ -28,7 +27,7 @@ from litestar.cli.commands.core import (
     _server_lifespan,  # pyright: ignore[reportPrivateUsage]
 )
 
-from litestar_granian.command import _build_granian_command, _GranianCommand
+from litestar_granian.command import _build_granian_command, _GranianCommand, _is_free_threaded_build
 from litestar_granian.supervisor import _GranianSupervisor, _SignalForwarder
 
 try:
@@ -249,8 +248,9 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     default=RuntimeModes.auto,
     help="Granian Rust runtime mode (single/multi-threaded/auto-detect); ASGI auto resolves to multi-threaded",
 )
+@option("--py-runtime", type=_EnumChoice(PyRuntimes), help="Python runtime to use")
+@option("--py-runtime-threads", type=IntRange(1), default=1, help="Number of Python runtime threads")
 @option("--loop", type=_EnumChoice(Loops), default=Loops.auto, help="Event loop implementation")
-@option("--task-impl", type=_EnumChoice(TaskImpl), default=TaskImpl.asyncio, help="Async task implementation to use")
 @option(
     "--backlog",
     type=IntRange(128),
@@ -261,7 +261,19 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     "--backpressure",
     type=IntRange(1),
     show_default="backlog/workers",
-    help="Maximum number of requests to process concurrently (per worker)",
+    help="Maximum number of requests queued for the Python interpreter (per worker)",
+)
+@option(
+    "--backpressure-timeout",
+    type=IntRange(100, 10_000),
+    default=1000,
+    help="Sets a timeout (in milliseconds) for requests waiting on backpressure",
+)
+@option(
+    "--backpressure-response",
+    type=Choice(["429", "503", "524"]),
+    default="503",
+    help="HTTP status code to respond with when the backpressure timeout expires",
 )
 @option(
     "--http1-buffer-size",
@@ -367,6 +379,13 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     type=_EnumChoice(SSLProtocols),
     default=SSLProtocols.tls13,
     help="Set the minimum supported protocol for SSL connections.",
+)
+@option(
+    "--ssl-ciphers",
+    type=_EnumChoice(SSLCipherSuites, case_sensitive=True),
+    multiple=True,
+    metavar="CIPHER",
+    help="Set the supported SSL cipher suites (rustls names), in preference order.",
 )
 @option(
     "--ssl-ca",
@@ -548,10 +567,13 @@ def run_command(
     runtime_threads: int,
     runtime_blocking_threads: int | None,
     runtime_mode: RuntimeModes,
+    py_runtime: PyRuntimes | None,
+    py_runtime_threads: int,
     loop: Loops,
-    task_impl: TaskImpl,
     backlog: int,
     backpressure: int | None,
+    backpressure_timeout: int,
+    backpressure_response: str,
     http1_buffer_size: int,
     http1_header_read_timeout: int,
     http1_keep_alive: bool,
@@ -573,6 +595,7 @@ def run_command(
     ssl_keyfile: Path | None,
     ssl_keyfile_password: str | None,
     ssl_protocol_min: SSLProtocols,
+    ssl_ciphers: tuple[SSLCipherSuites, ...],
     ssl_ca: Path | None,
     ssl_crl: tuple[Path, ...],
     ssl_client_verify: bool,
@@ -635,6 +658,8 @@ def run_command(
         create_self_signed_cert=create_self_signed_cert,
         static_path_route=static_path_route,
         static_path_mount=static_path_mount,
+        ssl_protocol_min=ssl_protocol_min,
+        ssl_ciphers=ssl_ciphers,
     )
     _warn_deprecated_compatibility_options(
         in_subprocess=in_subprocess,
@@ -679,7 +704,11 @@ def run_command(
         options["reload_exclude"] = reload_exclude
         options["ssl_certificate"] = ssl_certificate
         options["ssl_keyfile"] = ssl_keyfile
-        built_command = _build_granian_command(env, options)
+        built_command = _build_granian_command(
+            env,
+            options,
+            free_threaded=_is_free_threaded_build(),
+        )
         exit_code = _run_supervised(
             env,
             built_command,
@@ -719,10 +748,6 @@ def _run_supervised(
         return supervisor.run()
 
 
-def _is_free_threaded_build() -> bool:
-    return bool(sysconfig.get_config_var("Py_GIL_DISABLED") == 1)
-
-
 def _validate_cli_options(
     *,
     fd: int | None,
@@ -735,6 +760,8 @@ def _validate_cli_options(
     create_self_signed_cert: bool,
     static_path_route: tuple[str, ...],
     static_path_mount: tuple[Path, ...],
+    ssl_protocol_min: SSLProtocols = SSLProtocols.tls13,
+    ssl_ciphers: tuple[SSLCipherSuites, ...] = (),
 ) -> None:
     if _is_free_threaded_build():
         if reload:
@@ -752,6 +779,8 @@ def _validate_cli_options(
         ssl_certificate=ssl_certificate,
         ssl_keyfile=ssl_keyfile,
         create_self_signed_cert=create_self_signed_cert,
+        ssl_protocol_min=ssl_protocol_min,
+        ssl_ciphers=ssl_ciphers,
     )
     if len(static_path_route) != len(static_path_mount):
         message = "--static-path-route and --static-path-mount counts must match"
@@ -765,6 +794,8 @@ def _validate_tls_options(
     ssl_certificate: Path | None,
     ssl_keyfile: Path | None,
     create_self_signed_cert: bool,
+    ssl_protocol_min: SSLProtocols = SSLProtocols.tls13,
+    ssl_ciphers: tuple[SSLCipherSuites, ...] = (),
 ) -> None:
     if ssl_client_verify and ssl_ca is None:
         message = "--ssl-client-verify requires --ssl-ca"
@@ -779,6 +810,9 @@ def _validate_tls_options(
             raise UsageError(message)
         if not create_self_signed_cert:
             _validate_tls_file(option_name, path)
+    if ssl_ciphers and ssl_protocol_min == SSLProtocols.tls13 and not any(cipher.is_tls13 for cipher in ssl_ciphers):
+        message = "--ssl-protocol-min tls1.3 requires at least one TLS 1.3 cipher suite in --ssl-ciphers"
+        raise UsageError(message)
 
 
 def _validate_tls_file(option_name: str, path: Path) -> None:

@@ -57,6 +57,7 @@ _LOOP_MODULES = {
     "rloop": "rloop",
     "uvloop": "uvloop",
     "winloop": "winloop",
+    "zuvloop": "zuvloop",
 }
 _CAPABILITY_SKIPS = {
     "rloop": {
@@ -87,6 +88,8 @@ def _skip_ineligible_loop() -> None:
         pytest.skip("winloop 0.6.3 is exercised only by the isolated Windows matrix")
     if _LOOP in {"rloop", "uvloop"} and sys.platform == "win32":
         pytest.skip(f"{_LOOP} is exercised only by the isolated Linux/macOS matrix")
+    if _LOOP == "zuvloop" and sys.version_info < (3, 12):
+        pytest.skip("zuvloop requires Python >= 3.12")
     module = _LOOP_MODULES[_LOOP]
     if module is not None and find_spec(module) is None:
         pytest.skip(f"{_LOOP} must be installed by its isolated loop matrix cell")

@@ -79,7 +79,7 @@ Run Litestar applications on `Granian <https://github.com/emmett-framework/grani
       :link: reference/compatibility
       :link-type: doc
 
-      Tested across Python 3.11-3.15 including free-threaded ``3.14t`` and ``3.15t`` builds with ``asyncio``, ``uvloop``, ``rloop``, and ``winloop``.
+      Tested across Python 3.11-3.15 including free-threaded ``3.14t`` and ``3.15t`` builds with ``asyncio``, ``uvloop``, ``rloop``, ``winloop``, and ``zuvloop``.
 
 Install
 -------
@@ -146,7 +146,7 @@ Core capabilities
    * - **Rust static file serving**
      - Serves static asset directories directly from Granian via :option:`--static-path-mount <litestar run --static-path-mount>` or ``GranianPlugin(static="auto")`` provider discovery.
    * - **Free-threaded Python ready**
-     - Tested across Python 3.11-3.15 including free-threaded ``3.14t`` and ``3.15t`` builds with ``asyncio``, ``uvloop``, ``rloop``, and ``winloop``.
+     - Tested across Python 3.11-3.15 including free-threaded ``3.14t`` and ``3.15t`` builds with ``asyncio``, ``uvloop``, ``rloop``, ``winloop``, and ``zuvloop``.
 
 Runtime architecture
 --------------------
