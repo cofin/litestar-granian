@@ -174,6 +174,43 @@ def test_ssl_client_verification_requires_ca(
     assert "--ssl-client-verify requires --ssl-ca" in _plain_output(result.output)
 
 
+def test_certificate_authority_must_exist(
+    runner: CliRunner,
+    root_command: LitestarGroup,
+    app_file: Path,
+    tmp_path: Path,
+) -> None:
+    missing = tmp_path / "ca.pem"
+
+    result = runner.invoke(
+        root_command,
+        ["--app", f"{app_file.stem}:app", "run", "--ssl-client-verify", "--ssl-ca", str(missing)],
+    )
+
+    assert result.exit_code == 2
+    assert "does not exist" in _plain_output(result.output)
+
+
+def test_empty_reload_patterns_do_not_trigger_compatibility_runner(
+    runner: CliRunner,
+    root_command: LitestarGroup,
+    app_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_supervised = MagicMock(return_value=0)
+    monkeypatch.setattr(cli, "_run_supervised", run_supervised)
+
+    result = runner.invoke(
+        root_command,
+        ["--app", f"{app_file.stem}:app", "run", "-I", "", "-E", ""],
+    )
+
+    assert result.exit_code == 0, result.output
+    built = run_supervised.call_args.args[1]
+    assert built.argv[:4] == [built.argv[0], "-m", "granian", f"{app_file.stem}:app"]
+    assert built.environment == {}
+
+
 @pytest.mark.parametrize(
     ("args", "option_name"),
     [

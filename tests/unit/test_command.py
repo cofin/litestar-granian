@@ -361,15 +361,6 @@ def test_static_route_and_mount_counts_must_match(tmp_path: Path) -> None:
         _validate(static_path_route=("/one", "/two"), static_path_mount=(tmp_path,))
 
 
-def test_certificate_authority_must_exist(tmp_path: Path) -> None:
-    missing = tmp_path / "ca.pem"
-
-    with pytest.raises(
-        UsageError, match=f"File provided for --ssl-ca was not found: {re.escape(str(missing.resolve()))}"
-    ):
-        _validate(ssl_client_verify=True, ssl_ca=missing)
-
-
 @pytest.mark.parametrize(
     ("provided", "missing_option"),
     [("ssl_certificate", "--ssl-keyfile"), ("ssl_keyfile", "--ssl-certfile")],
@@ -681,15 +672,6 @@ def test_app_dir_and_distinct_working_dir_prepends_pythonpath_without_compat_run
         assert built.argv[:4] == [sys.executable, "-m", "granian", "app:app"]
         assert f"--working-dir={working_dir.resolve()}" in built.argv
         assert built.environment["PYTHONPATH"] == os.pathsep.join((str(app_dir.resolve()), "/existing/path"))
-    finally:
-        built.cleanup()
-
-
-def test_empty_reload_patterns_do_not_trigger_compatibility_runner() -> None:
-    built = build_granian_command(_env(), _options(reload_include=("",), reload_exclude=("",)))
-    try:
-        assert built.argv[:4] == [sys.executable, "-m", "granian", "app:app"]
-        assert built.environment == {}
     finally:
         built.cleanup()
 

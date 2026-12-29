@@ -1,19 +1,17 @@
 """Define the Granian-backed ``litestar run`` compatibility command."""
 
+import copy
 import os
 import sys
-from collections.abc import Callable
 from contextlib import ExitStack
-from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from click import Choice, UsageError
 from click.core import ParameterSource
 from click.exceptions import Exit
-from granian.cli import Duration, EnumType, OctalIntType, _pretty_print_default
-from granian.constants import HTTPModes, Loops, PyRuntimes, RuntimeModes, SSLCipherSuites, SSLProtocols
-from granian.http import HTTP1Settings, HTTP2Settings
+from granian.cli import Duration, EnumType, option
+from granian.constants import PyRuntimes, SSLCipherSuites, SSLProtocols
 from granian.log import LogLevels
 from litestar.cli._utils import (
     LitestarEnv,  # pyright: ignore[reportPrivateImportUsage]
@@ -27,17 +25,20 @@ from litestar.cli.commands.core import (
     _server_lifespan,  # pyright: ignore[reportPrivateUsage]
 )
 
-from litestar_granian.command import GranianCommand, build_granian_command, is_free_threaded_build
+from litestar_granian.command import (
+    GRANIAN_OPTIONS,
+    GranianCommand,
+    build_granian_command,
+    is_free_threaded_build,
+)
 from litestar_granian.supervisor import GranianSupervisor, SignalForwarder
 
 try:
-    from rich_click import Command, Context, IntRange, Option, command
+    from rich_click import Context, IntRange, command
     from rich_click import Path as ClickPath
-    from rich_click import option as click_option
 except ImportError:
-    from click import Command, Context, IntRange, Option, command  # type: ignore[no-redef]
+    from click import Context, IntRange, command  # type: ignore[no-redef]
     from click import Path as ClickPath
-    from click import option as click_option
 
 if TYPE_CHECKING:
     from litestar import Litestar
@@ -50,62 +51,42 @@ ASGI_PY_RUNTIMES: tuple[PyRuntimes, ...] = (
     PyRuntimes.tonio_colored,
 )
 
-_AnyCallable = Callable[..., Any]
-FC = TypeVar("FC", bound=_AnyCallable | Command)
-
-_GRANIAN_ENV_OVERRIDES = {
-    "--ws": "GRANIAN_WEBSOCKETS",
-    "--granian-log": "GRANIAN_LOG_ENABLED",
-    "--granian-log-level": "GRANIAN_LOG_LEVEL",
-    "--access-log": "GRANIAN_LOG_ACCESS_ENABLED",
-    "--access-log-fmt": "GRANIAN_LOG_ACCESS_FMT",
-    "--unix-domain-socket": "GRANIAN_UDS",
-    "--metrics": "GRANIAN_METRICS_ENABLED",
+_HELP_OVERRIDES: dict[str, str] = {
+    "uds_permissions": "Unix Domain Socket permissions (octal)",
+    "http": "HTTP version to use: auto, HTTP/1, or HTTP/2",
+    "runtime_threads": "Number of Rust network I/O threads per worker; does not control Python application parallelism",
+    "runtime_mode": "Granian Rust runtime mode (single/multi-threaded/auto-detect); ASGI auto resolves to multi-threaded",
+    "http2_keep_alive_interval": "Sets the interval (in milliseconds) between HTTP/2 keep-alive pings",
+    "http2_keep_alive_timeout": (
+        "Sets a timeout for receiving an acknowledgement of the HTTP2 keep-alive ping "
+        "(supports human-readable format like '20s')"
+    ),
+    "log_config": "Explicit Granian JSON dictConfig; completely overrides automatic formatter matching",
+    "ssl_ca": "Root SSL certificate file for client verification",
+    "workers_lifetime": (
+        "The maximum amount of time a worker will be kept alive before respawn "
+        "(supports human-readable format like '6h', '30m')"
+    ),
+    "working_dir": "Working directory to use when starting Granian workers.",
+    "env_files": "One or more dotenv files to load before starting workers (repeatable).",
+    "static_path_mount": (
+        "Directory path for Granian to serve static files from. Repeat for multi-mount; "
+        "paired positionally with --static-path-route."
+    ),
+    "static_path_dir_to_file": (
+        "Filename to serve for directory requests under a static mount (e.g. 'index.html'). "
+        "Enables HTML mode for SPA-style serving."
+    ),
+    "static_path_expires": (
+        "Cache expiration for Granian static files (supports human-readable format like '1d', '1h'). "
+        "Pass 0 to disable caching."
+    ),
+    "metrics_enabled": "Enable Granian's built-in Prometheus metrics endpoint.",
+    "metrics_scrape_interval": "Metrics sample interval (supports human-readable format like '15s', '1m').",
+    "metrics_address": "Address to bind the metrics endpoint to.",
+    "reload_ignore_dirs": "Names of directories to ignore. Extends the default directory list in watchfiles' default filter",
+    "process_name": "Set a custom name for Granian processes",
 }
-_OPTIONS_WITHOUT_GRANIAN_ENV = {
-    "--debug",
-    "--use-pdb",
-    "--quiet-console",
-    "--create-self-signed-cert",
-    "--file-descriptor",
-    "--reload-include",
-    "--reload-exclude",
-}
-
-
-def _enum_type(enum: type[Enum], *, case_sensitive: bool = False) -> EnumType:
-    """Wrap ``granian.cli.EnumType``, whose upstream type annotation expects ``Enum``.
-
-    Returns:
-        A Granian ``EnumType`` Click parameter type for the given enum class.
-    """
-    return EnumType(cast("Any", enum), case_sensitive=case_sensitive)
-
-
-def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> Callable[[FC], FC]:
-    """Create an option with Litestar-first and Granian-fallback environment support."""  # ruff: ignore[missing-docstring-returns-section]
-    attrs["show_envvar"] = True
-    if "default" in attrs:
-        attrs["show_default"] = _pretty_print_default(attrs["default"])
-    long_options = [
-        declaration.split("/", maxsplit=1)[0] for declaration in param_decls if declaration.startswith("--")
-    ]
-    if long_options:
-        canonical = long_options[-1]
-        if canonical not in _OPTIONS_WITHOUT_GRANIAN_ENV:
-            granian_env = _GRANIAN_ENV_OVERRIDES.get(
-                canonical,
-                f"GRANIAN_{canonical[2:].replace('-', '_').upper()}",
-            )
-            configured_env = attrs.get("envvar")
-            if configured_env is None:
-                attrs["envvar"] = granian_env
-            else:
-                envvars = [configured_env] if isinstance(configured_env, str) else list(configured_env)
-                if granian_env not in envvars:
-                    envvars.append(granian_env)
-                attrs["envvar"] = envvars
-    return click_option(*param_decls, cls=cls, **attrs)  # pyright: ignore
 
 
 @command(name="run", context_settings={"show_default": True}, help="Start application server")
@@ -114,7 +95,7 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     "--reload/--no-reload",
     default=False,
     help="Enable auto reload when application files change",
-    envvar="LITESTAR_RELOAD",
+    envvar=["LITESTAR_RELOAD", "GRANIAN_RELOAD"],
 )
 @option(
     "-R",
@@ -130,7 +111,7 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     ),
     multiple=True,
     help="Paths to watch for changes; repeatable",
-    envvar="LITESTAR_RELOAD_DIRS",
+    envvar=["LITESTAR_RELOAD_DIRS", "GRANIAN_RELOAD_PATHS"],
 )
 @option(
     "-I",
@@ -148,7 +129,14 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     help="Glob patterns for files to exclude when watching for file changes",
     envvar="LITESTAR_RELOAD_EXCLUDES",
 )
-@option("-p", "--port", help="Port to bind to", type=int, default=8000, envvar="LITESTAR_PORT")
+@option(
+    "-p",
+    "--port",
+    help="Port to bind to",
+    type=int,
+    default=8000,
+    envvar=["LITESTAR_PORT", "GRANIAN_PORT"],
+)
 @option(
     "-W",
     "--wc",
@@ -157,14 +145,14 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     type=IntRange(min=1),
     default=1,
     help="Number of Granian application workers (processes on GIL builds; threads on free-threaded builds)",
-    envvar=["LITESTAR_WEB_CONCURRENCY", "WEB_CONCURRENCY"],
+    envvar=["LITESTAR_WEB_CONCURRENCY", "WEB_CONCURRENCY", "GRANIAN_WORKERS"],
 )
 @option(
     "-H",
     "--host",
     help="Host address to bind to",
     default="127.0.0.1",
-    envvar="LITESTAR_HOST",
+    envvar=["LITESTAR_HOST", "GRANIAN_HOST"],
 )
 @option(
     "-F",
@@ -182,7 +170,7 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     "uds",
     type=ClickPath(exists=False, writable=True),
     help="Unix Domain Socket path",
-    envvar="LITESTAR_UNIX_DOMAIN_SOCKET",
+    envvar=["LITESTAR_UNIX_DOMAIN_SOCKET", "GRANIAN_UDS"],
 )
 @option("-d", "--debug", is_flag=True, help="Run app in debug mode", envvar="LITESTAR_DEBUG")
 @option(
@@ -207,13 +195,13 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     "ssl_certificate",
     type=ClickPath(file_okay=True, exists=False, dir_okay=False, readable=True, path_type=Path),
     help="SSL certificate file (Granian alias: --ssl-certificate)",
-    envvar="LITESTAR_SSL_CERT_PATH",
+    envvar=["LITESTAR_SSL_CERT_PATH", "GRANIAN_SSL_CERTIFICATE"],
 )
 @option(
     "--ssl-keyfile",
     type=ClickPath(file_okay=True, exists=False, dir_okay=False, readable=True, path_type=Path),
     help="SSL private key file (PKCS#8 format only)",
-    envvar="LITESTAR_SSL_KEY_PATH",
+    envvar=["LITESTAR_SSL_KEY_PATH", "GRANIAN_SSL_KEYFILE"],
 )
 @option(
     "--create-self-signed-cert",
@@ -221,145 +209,26 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     help="If certificate and key are not found at specified locations, create a self-signed certificate and a key",
     envvar="LITESTAR_CREATE_SELF_SIGNED_CERT",
 )
-@option("--uds-permissions", type=OctalIntType(), help="Unix Domain Socket permissions (octal)")
-@option(
-    "--http",
-    type=_enum_type(HTTPModes),
-    default=HTTPModes.auto,
-    help="HTTP version to use: auto, HTTP/1, or HTTP/2",
-)
-@option(
-    "--runtime-threads",
-    type=IntRange(1),
-    default=1,
-    help="Number of Rust network I/O threads per worker; does not control Python application parallelism",
-)
-@option(
-    "--runtime-blocking-threads",
-    type=IntRange(1),
-    help="Number of runtime I/O blocking threads (per worker)",
-)
-@option(
-    "--runtime-mode",
-    type=_enum_type(RuntimeModes),
-    default=RuntimeModes.auto,
-    help="Granian Rust runtime mode (single/multi-threaded/auto-detect); ASGI auto resolves to multi-threaded",
-)
 @option(
     "--py-runtime",
     type=Choice([runtime.value for runtime in ASGI_PY_RUNTIMES], case_sensitive=False),
     help="Python runtime to use",
-)
-@option("--py-runtime-threads", type=IntRange(1), default=1, help="Number of Python runtime threads")
-@option("--loop", type=_enum_type(Loops), default=Loops.auto, help="Event loop implementation")
-@option(
-    "--backlog",
-    type=IntRange(128),
-    default=1024,
-    help="Maximum number of connections to hold in backlog",
+    envvar="GRANIAN_PY_RUNTIME",
 )
 @option(
-    "--backpressure",
-    type=IntRange(1),
-    show_default="backlog/workers",
-    help="Maximum number of requests queued for the Python interpreter (per worker)",
+    "--granian-log/--granian-no-log",
+    "log_enabled",
+    default=True,
+    help="Enable logging",
+    envvar="GRANIAN_LOG_ENABLED",
 )
-@option(
-    "--backpressure-timeout",
-    type=IntRange(100, 10_000),
-    default=1000,
-    help="Sets a timeout (in milliseconds) for requests waiting on backpressure",
-)
-@option(
-    "--backpressure-response",
-    type=Choice(["429", "503", "524"]),
-    default="503",
-    help="HTTP status code to respond with when the backpressure timeout expires",
-)
-@option(
-    "--http1-buffer-size",
-    type=IntRange(8192),
-    default=HTTP1Settings.max_buffer_size,
-    help="Sets the maximum buffer size for HTTP/1 connections",
-)
-@option(
-    "--http1-header-read-timeout",
-    type=IntRange(1, 60_000),
-    default=HTTP1Settings.header_read_timeout,
-    help="Sets a timeout (in milliseconds) to read headers",
-)
-@option(
-    "--http1-keep-alive/--no-http1-keep-alive",
-    default=HTTP1Settings.keep_alive,
-    help="Enables or disables HTTP/1 keep-alive",
-)
-@option(
-    "--http1-pipeline-flush/--no-http1-pipeline-flush",
-    default=HTTP1Settings.pipeline_flush,
-    help="Aggregates HTTP/1 flushes to better support pipelined responses (experimental)",
-)
-@option(
-    "--http2-adaptive-window/--no-http2-adaptive-window",
-    default=HTTP2Settings.adaptive_window,
-    help="Sets whether to use an adaptive flow control for HTTP2",
-)
-@option(
-    "--http2-initial-connection-window-size",
-    type=IntRange(1024),
-    default=HTTP2Settings.initial_connection_window_size,
-    help="Sets the max connection-level flow control for HTTP2",
-)
-@option(
-    "--http2-initial-stream-window-size",
-    type=IntRange(1024),
-    default=HTTP2Settings.initial_stream_window_size,
-    help="Sets the `SETTINGS_INITIAL_WINDOW_SIZE` option for HTTP2 stream-level flow control",
-)
-@option(
-    "--http2-keep-alive-interval",
-    type=IntRange(1, 60_000),
-    help="Sets the interval (in milliseconds) between HTTP/2 keep-alive pings",
-)
-@option(
-    "--http2-keep-alive-timeout",
-    type=Duration(1),
-    default=HTTP2Settings.keep_alive_timeout,
-    help=(
-        "Sets a timeout for receiving an acknowledgement of the HTTP2 keep-alive ping "
-        "(supports human-readable format like '20s')"
-    ),
-)
-@option(
-    "--http2-max-concurrent-streams",
-    type=IntRange(10),
-    default=HTTP2Settings.max_concurrent_streams,
-    help="Sets the SETTINGS_MAX_CONCURRENT_STREAMS option for HTTP2 connections",
-)
-@option(
-    "--http2-max-frame-size",
-    type=IntRange(1024),
-    default=HTTP2Settings.max_frame_size,
-    help="Sets the maximum frame size to use for HTTP2",
-)
-@option(
-    "--http2-max-headers-size",
-    type=IntRange(1),
-    default=HTTP2Settings.max_headers_size,
-    help="Sets the max size of received header frames",
-)
-@option(
-    "--http2-max-send-buffer-size",
-    type=IntRange(1024),
-    default=HTTP2Settings.max_send_buffer_size,
-    help="Set the maximum write buffer size for each HTTP/2 stream",
-)
-@option("--granian-log/--granian-no-log", "log_enabled", default=True, help="Enable logging")
 @option(
     "--granian-log-level",
     "log_level",
-    type=_enum_type(LogLevels),
+    type=EnumType(cast("Any", LogLevels), case_sensitive=False),
     default=LogLevels.info,
     help="Log level",
+    envvar="GRANIAN_LOG_LEVEL",
 )
 @option(
     "--granian-access-log/--granian-no-access-log",
@@ -367,119 +236,31 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
     "log_access_enabled",
     default=False,
     help="Enable access log",
+    envvar="GRANIAN_LOG_ACCESS_ENABLED",
 )
 @option(
     "--granian-access-log-fmt",
     "--access-log-fmt",
     "log_access_fmt",
     help="Access log format",
-)
-@option("--ssl-keyfile-password", help="SSL key password")
-@option(
-    "--ssl-protocol-min",
-    type=_enum_type(SSLProtocols),
-    default=SSLProtocols.tls13,
-    help="Set the minimum supported protocol for SSL connections.",
-)
-@option(
-    "--ssl-ciphers",
-    type=_enum_type(SSLCipherSuites, case_sensitive=True),
-    multiple=True,
-    metavar="CIPHER",
-    help="Set the supported SSL cipher suites (rustls names), in preference order.",
-)
-@option(
-    "--ssl-ca",
-    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),
-    help="Root SSL certificate file for client verification",
-)
-@option(
-    "--ssl-crl",
-    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),
-    multiple=True,
-    help="SSL CRL file(s)",
+    envvar="GRANIAN_LOG_ACCESS_FMT",
 )
 @option(
     "--ssl-client-verify/--no-ssl-client-verify",
     default=False,
     help="Verify clients SSL certificates",
-    envvar="LITESTAR_SSL_CLIENT_VERIFY",
-)
-@option("--url-path-prefix", help="URL path prefix the app is mounted on")
-@option(
-    "--respawn-failed-workers/--no-respawn-failed-workers",
-    default=False,
-    help="Enable workers respawn on unexpected exit",
-)
-@option("--respawn-interval", default=3.5, help="The number of seconds to sleep between workers respawn")
-@option(
-    "--workers-lifetime",
-    type=Duration(60),
-    help=(
-        "The maximum amount of time a worker will be kept alive before respawn "
-        "(supports human-readable format like '6h', '30m')"
-    ),
+    envvar=["LITESTAR_SSL_CLIENT_VERIFY", "GRANIAN_SSL_CLIENT_VERIFY"],
 )
 @option(
     "--workers-kill-timeout",
     type=Duration(1, 1800),
     default=5,
     help="Granian worker shutdown timeout; the parent deadline adds five seconds",
+    envvar="GRANIAN_WORKERS_KILL_TIMEOUT",
 )
 @option(
-    "--workers-max-rss",
-    type=IntRange(1),
-    help="The maximum amount of memory (in MiB) a worker can consume before respawn",
+    "--ws/--no-ws", "ws_enabled", default=True, help="Enable or disable WebSocket handling", envvar="GRANIAN_WEBSOCKETS"
 )
-@option(
-    "--rss-sample-interval",
-    type=Duration(1, 300),
-    default=30,
-    help="The sample rate in seconds (or a human-readable duration) for the resource monitor",
-)
-@option(
-    "--rss-samples",
-    type=IntRange(1),
-    default=1,
-    help="The number of consecutive samples to consider a worker over resource limit",
-)
-@option(
-    "--reload-ignore-dirs",
-    multiple=True,
-    help=("Names of directories to ignore. Extends the default directory list in watchfiles' default filter"),
-)
-@option(
-    "--reload-ignore-patterns",
-    multiple=True,
-    help=(
-        "File/directory name patterns (regex) to ignore changes for. Extends the "
-        "default list of patterns to ignore in watchfiles' default filter"
-    ),
-)
-@option(
-    "--reload-ignore-paths",
-    type=ClickPath(exists=False, path_type=Path),
-    multiple=True,
-    help="Absolute paths to ignore changes for",
-)
-@option(
-    "--reload-tick",
-    type=IntRange(50, 5000),
-    default=50,
-    help="The tick frequency (in milliseconds) the reloader watch for changes",
-)
-@option(
-    "--reload-ignore-worker-failure/--no-reload-ignore-worker-failure",
-    default=False,
-    help="Ignore worker failures when auto reload is enabled",
-)
-@option("--process-name", help="Set a custom name for Granian processes")
-@option(
-    "--pid-file",
-    type=ClickPath(exists=False, file_okay=True, dir_okay=False, writable=True, path_type=Path),
-    help="A path to write the PID file to",
-)
-@option("--ws/--no-ws", "ws_enabled", default=True, help="Enable or disable WebSocket handling")
 @option(
     "--static-path-route",
     multiple=True,
@@ -487,219 +268,112 @@ def option(*param_decls: str, cls: type[Option] | None = None, **attrs: Any) -> 
         "URL route prefix for Granian-served static files. Repeat for multi-mount; "
         "paired positionally with --static-path-mount."
     ),
+    envvar="GRANIAN_STATIC_PATH_ROUTE",
 )
 @option(
-    "--static-path-mount",
-    type=ClickPath(exists=True, file_okay=False, dir_okay=True, readable=True, path_type=Path),
-    multiple=True,
-    help=(
-        "Directory path for Granian to serve static files from. Repeat for multi-mount; "
-        "paired positionally with --static-path-route."
-    ),
+    "--metrics-port",
+    type=IntRange(1, 65535),
+    default=9090,
+    help="Port to bind the metrics endpoint to.",
+    envvar="GRANIAN_METRICS_PORT",
 )
-@option(
-    "--static-path-dir-to-file",
-    help=(
-        "Filename to serve for directory requests under a static mount (e.g. "
-        "'index.html'). Enables HTML mode for SPA-style serving."
-    ),
-)
-@option(
-    "--static-path-expires",
-    type=Duration(0),
-    default=86400,
-    help=(
-        "Cache expiration for Granian static files (supports human-readable format "
-        "like '1d', '1h'). Pass 0 to disable caching."
-    ),
-)
-@option(
-    "--working-dir",
-    type=ClickPath(exists=True, file_okay=False, dir_okay=True, readable=True, path_type=Path),
-    help="Working directory to use when starting Granian workers.",
-)
-@option(
-    "--env-files",
-    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),
-    multiple=True,
-    help="One or more dotenv files to load before starting workers (repeatable).",
-)
-@option(
-    "--log-config",
-    type=ClickPath(exists=True, file_okay=True, dir_okay=False, readable=True, path_type=Path),
-    help="Explicit Granian JSON dictConfig; completely overrides automatic formatter matching",
-)
-@option(
-    "--metrics/--no-metrics",
-    "metrics_enabled",
-    default=False,
-    help="Enable Granian's built-in Prometheus metrics endpoint.",
-)
-@option(
-    "--metrics-scrape-interval",
-    type=Duration(1, 60),
-    default=15,
-    help="Metrics sample interval (supports human-readable format like '15s', '1m').",
-)
-@option("--metrics-address", default="127.0.0.1", help="Address to bind the metrics endpoint to.")
-@option("--metrics-port", type=IntRange(1, 65535), default=9090, help="Port to bind the metrics endpoint to.")
-def run_command(
-    host: str,
-    port: int,
-    fd: int | None,
-    uds: str | None,
-    uds_permissions: int | None,
-    http: HTTPModes,
-    wc: int,
-    runtime_threads: int,
-    runtime_blocking_threads: int | None,
-    runtime_mode: RuntimeModes,
-    py_runtime: str | None,
-    py_runtime_threads: int,
-    loop: Loops,
-    backlog: int,
-    backpressure: int | None,
-    backpressure_timeout: int,
-    backpressure_response: str,
-    http1_buffer_size: int,
-    http1_header_read_timeout: int,
-    http1_keep_alive: bool,
-    http1_pipeline_flush: bool,
-    http2_adaptive_window: bool,
-    http2_initial_connection_window_size: int,
-    http2_initial_stream_window_size: int,
-    http2_keep_alive_interval: int | None,
-    http2_keep_alive_timeout: int,
-    http2_max_concurrent_streams: int,
-    http2_max_frame_size: int,
-    http2_max_headers_size: int,
-    http2_max_send_buffer_size: int,
-    log_enabled: bool,
-    log_access_enabled: bool,
-    log_access_fmt: str | None,
-    log_level: LogLevels,
-    ssl_certificate: Path | None,
-    ssl_keyfile: Path | None,
-    ssl_keyfile_password: str | None,
-    ssl_protocol_min: SSLProtocols,
-    ssl_ciphers: tuple[SSLCipherSuites, ...],
-    ssl_ca: Path | None,
-    ssl_crl: tuple[Path, ...],
-    ssl_client_verify: bool,
-    create_self_signed_cert: bool,
-    url_path_prefix: str | None,
-    respawn_failed_workers: bool,
-    respawn_interval: float,
-    workers_lifetime: int | None,
-    workers_kill_timeout: int,
-    workers_max_rss: int | None,
-    rss_sample_interval: int,
-    rss_samples: int,
-    reload: bool,
-    reload_paths: tuple[Path, ...],
-    reload_include: tuple[str, ...],
-    reload_exclude: tuple[str, ...],
-    reload_ignore_dirs: tuple[str, ...],
-    reload_ignore_patterns: tuple[str, ...],
-    reload_ignore_paths: tuple[Path, ...],
-    reload_tick: int,
-    reload_ignore_worker_failure: bool,
-    process_name: str | None,
-    pid_file: Path | None,
-    static_path_route: tuple[str, ...],
-    static_path_mount: tuple[Path, ...],
-    static_path_dir_to_file: str | None,
-    static_path_expires: int,
-    ws_enabled: bool,
-    debug: bool,
-    pdb: bool,
-    quiet_console: bool,
-    working_dir: Path | None,
-    env_files: tuple[Path, ...],
-    log_config: Path | None,
-    metrics_enabled: bool,
-    metrics_scrape_interval: int,
-    metrics_address: str,
-    metrics_port: int,
-    ctx: Context,
-) -> None:
+def run_command(ctx: Context, **options: Any) -> None:
     """Run a Litestar application under a supervised Granian process group.
 
     The Litestar parent owns server lifespans and signal forwarding. One fresh
     Granian child group owns ASGI workers and returns its normalized exit
-    status to this command.
+    status to this command. ``ctx`` stays a named parameter so Litestar's
+    CLI group injects the Click context by signature inspection.
     """  # ruff: ignore[undocumented-raised-exception]
-    reload_include = tuple(pattern for pattern in reload_include if pattern)
-    reload_exclude = tuple(pattern for pattern in reload_exclude if pattern)
-    reload = reload or bool(reload_paths) or bool(reload_include) or bool(reload_exclude)
+    reload_include = tuple(pattern for pattern in options["reload_include"] if pattern)
+    reload_exclude = tuple(pattern for pattern in options["reload_exclude"] if pattern)
+    reload = bool(options["reload"] or options["reload_paths"] or reload_include or reload_exclude)
+    ssl_certificate: Path | None = options["ssl_certificate"]
+    ssl_keyfile: Path | None = options["ssl_keyfile"]
+
     _validate_cli_options(
-        fd=fd,
+        fd=options["fd"],
         reload=reload,
-        workers_max_rss=workers_max_rss,
-        ssl_client_verify=ssl_client_verify,
-        ssl_ca=ssl_ca,
+        workers_max_rss=options["workers_max_rss"],
+        ssl_client_verify=bool(options["ssl_client_verify"]),
+        ssl_ca=options["ssl_ca"],
         ssl_certificate=ssl_certificate,
         ssl_keyfile=ssl_keyfile,
-        create_self_signed_cert=create_self_signed_cert,
-        static_path_route=static_path_route,
-        static_path_mount=static_path_mount,
-        ssl_protocol_min=ssl_protocol_min,
-        ssl_ciphers=ssl_ciphers,
+        create_self_signed_cert=bool(options["create_self_signed_cert"]),
+        static_path_route=options["static_path_route"],
+        static_path_mount=options["static_path_mount"],
+        ssl_protocol_min=options["ssl_protocol_min"],
+        ssl_ciphers=options["ssl_ciphers"],
     )
     with ExitStack() as run_env_stack:
-        if debug:
+        if options["debug"]:
             _export_environment(run_env_stack, "LITESTAR_DEBUG", "1")
             if ctx.get_parameter_source("debug") is ParameterSource.COMMANDLINE:
                 _export_environment(run_env_stack, "LITESTAR_FORCE_DEBUG", "1")
-        if pdb:
+        if options["pdb"]:
             _export_environment(run_env_stack, "LITESTAR_PDB", "1")
             if ctx.get_parameter_source("pdb") is ParameterSource.COMMANDLINE:
                 _export_environment(run_env_stack, "LITESTAR_FORCE_PDB", "1")
-        if quiet_console:
+        if options["quiet_console"]:
             _export_environment(run_env_stack, "LITESTAR_QUIET_CONSOLE", "1")
         if callable(ctx.obj):
             ctx.obj = ctx.obj()
         env: LitestarEnv = ctx.obj
-        _apply_runtime_debug_flags(env.app, ctx=ctx, debug=debug, pdb=pdb)
+        _apply_runtime_debug_flags(env.app, ctx=ctx, debug=bool(options["debug"]), pdb=bool(options["pdb"]))
 
-        _warn_if_only_granian_metrics(env.app, metrics_enabled=metrics_enabled)
+        _warn_if_only_granian_metrics(env.app, metrics_enabled=bool(options["metrics_enabled"]))
 
-        if create_self_signed_cert:
+        if options["create_self_signed_cert"]:
             certificate_path, keyfile_path = create_ssl_files(
                 str(ssl_certificate) if ssl_certificate is not None else None,
                 str(ssl_keyfile) if ssl_keyfile is not None else None,
-                host,
+                options["host"],
             )
             ssl_certificate = Path(certificate_path)
             ssl_keyfile = Path(keyfile_path)
 
-        if not quiet_console and isatty():
+        if not options["quiet_console"] and isatty():
             console.rule("Starting [blue]Granian[/] supervisor", align="left")
             show_app_info(env.app)
 
-        options = dict(ctx.params)
-        options["reload"] = reload
-        options["reload_include"] = reload_include
-        options["reload_exclude"] = reload_exclude
-        options["ssl_certificate"] = ssl_certificate
-        options["ssl_keyfile"] = ssl_keyfile
+        build_options = dict(ctx.params)
+        build_options["reload"] = reload
+        build_options["reload_include"] = reload_include
+        build_options["reload_exclude"] = reload_exclude
+        build_options["ssl_certificate"] = ssl_certificate
+        build_options["ssl_keyfile"] = ssl_keyfile
         built_command = build_granian_command(
             env,
-            options,
+            build_options,
             free_threaded=is_free_threaded_build(),
         )
         exit_code = _run_supervised(
             env,
             built_command,
-            workers_kill_timeout=workers_kill_timeout,
-            host=host,
-            port=port,
+            workers_kill_timeout=options["workers_kill_timeout"],
+            host=options["host"],
+            port=options["port"],
         )
 
-    if not quiet_console:
+    if not options["quiet_console"]:
         console.print("[yellow]Granian workers stopped.[/]")
     if exit_code:
         raise Exit(exit_code)
+
+
+def _attach_derived_granian_options() -> None:
+    declared = {parameter.name for parameter in run_command.params if parameter.name is not None}
+    for name, source in GRANIAN_OPTIONS.items():
+        if name in declared:
+            continue
+        derived = copy.copy(source)
+        derived.envvar = f"GRANIAN_{name.upper()}"
+        if name in _HELP_OVERRIDES:
+            derived.help = _HELP_OVERRIDES[name]
+        run_command.params.append(derived)
+
+
+_attach_derived_granian_options()
 
 
 def _run_supervised(
@@ -752,9 +426,10 @@ def _validate_cli_options(
     if fd is not None and sys.platform == "win32":
         message = "--fd is not supported on Windows"
         raise UsageError(message)
+    if ssl_client_verify and ssl_ca is None:
+        message = "--ssl-client-verify requires --ssl-ca"
+        raise UsageError(message)
     _validate_tls_options(
-        ssl_client_verify=ssl_client_verify,
-        ssl_ca=ssl_ca,
         ssl_certificate=ssl_certificate,
         ssl_keyfile=ssl_keyfile,
         create_self_signed_cert=create_self_signed_cert,
@@ -768,19 +443,12 @@ def _validate_cli_options(
 
 def _validate_tls_options(
     *,
-    ssl_client_verify: bool,
-    ssl_ca: Path | None,
     ssl_certificate: Path | None,
     ssl_keyfile: Path | None,
     create_self_signed_cert: bool,
     ssl_protocol_min: SSLProtocols = SSLProtocols.tls13,
     ssl_ciphers: tuple[SSLCipherSuites, ...] = (),
 ) -> None:
-    if ssl_client_verify and ssl_ca is None:
-        message = "--ssl-client-verify requires --ssl-ca"
-        raise UsageError(message)
-    if ssl_ca is not None:
-        _validate_tls_file("--ssl-ca", ssl_ca)
     if ssl_certificate is None and ssl_keyfile is None:
         return
     for option_name, path in {"--ssl-certfile": ssl_certificate, "--ssl-keyfile": ssl_keyfile}.items():

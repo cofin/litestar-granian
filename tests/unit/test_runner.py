@@ -37,17 +37,6 @@ def test_reload_filter_matches_litestar_uvicorn_include_and_exclude_globs() -> N
     assert not reload_filter(Change.modified, str(Path("/app/ignored/module.py")))
 
 
-def test_reload_filter_ignores_empty_patterns() -> None:
-    reload_filter = ReloadPatternFilter(
-        includes=("*.html", ""),
-        excludes=("*.tmp", ""),
-    )
-
-    assert reload_filter(Change.modified, str(Path("/app/module.py")))
-    assert reload_filter(Change.modified, str(Path("/app/template.html")))
-    assert not reload_filter(Change.modified, str(Path("/app/module.tmp")))
-
-
 def test_reload_filter_excludes_relative_and_symlinked_directories(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
