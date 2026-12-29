@@ -12,14 +12,14 @@ Deprecated Compatibility Options
    :widths: 40 60
 
    * - ``v0.15`` Option
-     - ``v0.16`` and ``v0.17`` Behavior
-   * - :option:`--in-subprocess <litestar run --in-subprocess>` or :option:`--no-subprocess <litestar run --no-subprocess>`
-     - Deprecated no-op. Supervised execution is always used.
-   * - :option:`--use-litestar-logger <litestar run --use-litestar-logger>` or :option:`--no-litestar-logger <litestar run --no-litestar-logger>`
-     - Deprecated no-op. Granian matches Litestar's active formatter automatically. Use :option:`--log-config <litestar run --log-config>` for a complete override.
+     - ``v0.16``–``v0.18`` Behavior
+   * - ``--in-subprocess`` or ``--no-subprocess``
+     - Deprecated no-op (removed in ``v0.19``). Supervised execution is always used.
+   * - ``--use-litestar-logger`` or ``--no-litestar-logger``
+     - Deprecated no-op (removed in ``v0.19``). Granian matches Litestar's active formatter automatically. Use :option:`--log-config <litestar run --log-config>` for a complete override.
 
-The deprecated switches emit a warning when passed, remain accepted as no-ops
-in ``v0.17``, and are scheduled for removal in ``v0.18``.
+The deprecated switches emitted a warning as no-ops through ``v0.18`` and were
+removed in ``v0.19``.
 
 Retained Litestar Aliases
 -------------------------

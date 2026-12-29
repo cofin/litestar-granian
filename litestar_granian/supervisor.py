@@ -27,7 +27,7 @@ def _map_exit_code(returncode: int) -> int:
     return 128 + abs(returncode) if returncode < 0 else returncode
 
 
-class _GranianSupervisor:
+class GranianSupervisor:
     """Supervise a fresh Granian process group from the Litestar CLI parent.
 
     POSIX blocks in :meth:`subprocess.Popen.wait` and enforces the forced-kill
@@ -172,10 +172,10 @@ class _GranianSupervisor:
                 os.killpg(process.pid, signal.SIGKILL)
 
 
-class _SignalForwarder:
+class SignalForwarder:
     """Install temporary parent handlers that delegate to a supervisor."""
 
-    def __init__(self, supervisor: _GranianSupervisor) -> None:
+    def __init__(self, supervisor: GranianSupervisor) -> None:
         self.supervisor = supervisor
         self.signals = (
             (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)

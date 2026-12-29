@@ -17,15 +17,15 @@ from granian.server.mt import MTServer
 from watchfiles import Change
 
 from litestar_granian._runner import (
+    ReloadPatternFilter,
     _configure_server,
     _load_patterns,
     _probe_granian_compatibility,
-    _ReloadPatternFilter,
 )
 
 
 def test_reload_filter_matches_litestar_uvicorn_include_and_exclude_globs() -> None:
-    reload_filter = _ReloadPatternFilter(
+    reload_filter = ReloadPatternFilter(
         includes=("*.html",),
         excludes=("*.tmp", "ignored/*"),
     )
@@ -38,7 +38,7 @@ def test_reload_filter_matches_litestar_uvicorn_include_and_exclude_globs() -> N
 
 
 def test_reload_filter_ignores_empty_patterns() -> None:
-    reload_filter = _ReloadPatternFilter(
+    reload_filter = ReloadPatternFilter(
         includes=("*.html", ""),
         excludes=("*.tmp", ""),
     )
@@ -59,7 +59,7 @@ def test_reload_filter_excludes_relative_and_symlinked_directories(
     target.write_text("x = 1")
     monkeypatch.chdir(tmp_path)
 
-    reload_filter = _ReloadPatternFilter(excludes=("ignored",))
+    reload_filter = ReloadPatternFilter(excludes=("ignored",))
     assert not reload_filter(Change.modified, "ignored/sub/module.py")
 
     if sys.platform != "win32":

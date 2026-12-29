@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-class _ReloadPatternFilter(DefaultFilter):
+class ReloadPatternFilter(DefaultFilter):
     """Apply Litestar's reload globs to Granian's reloader."""
 
     include_patterns: tuple[str, ...] = ()
@@ -153,7 +153,7 @@ def _configure_server(granian_cli: Any) -> None:
             if includes or excludes:
                 reload_filter = type(
                     "LitestarReloadFilter",
-                    (_ReloadPatternFilter,),
+                    (ReloadPatternFilter,),
                     {"include_patterns": includes, "exclude_patterns": excludes},
                 )
                 kwargs["reload_filter"] = reload_filter

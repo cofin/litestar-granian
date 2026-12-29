@@ -14,20 +14,22 @@ logger = logging.getLogger("litestar_granian.static")
 
 
 @dataclass(frozen=True, slots=True)
-class _StaticMounts:
+class StaticMounts:
+    """Validated native static-file mounts forwarded to Granian."""
+
     routes: tuple[str, ...]
     mounts: tuple[Path, ...]
     directory_index: str | None
 
 
-def _resolve_static_mounts(
+def resolve_static_mounts(
     app: Any,
     *,
     static_mode: StaticMode,
     explicit_routes: tuple[str, ...] = (),
     explicit_mounts: tuple[Path, ...] = (),
     explicit_directory_index: str | None = None,
-) -> _StaticMounts | None:
+) -> StaticMounts | None:
     """Resolve explicit mounts or one structural static provider.
 
     Returns:
@@ -40,7 +42,7 @@ def _resolve_static_mounts(
         if len(explicit_routes) != len(explicit_mounts):
             message = "static route and mount counts must match"
             raise ValueError(message)
-        return _StaticMounts(
+        return StaticMounts(
             routes=explicit_routes,
             mounts=tuple(Path(path).resolve() for path in explicit_mounts),
             directory_index=explicit_directory_index,
@@ -59,7 +61,7 @@ def _resolve_static_mounts(
         return _fallback(str(exc))
 
 
-def _validate_provider_config(provider_config: Any) -> _StaticMounts | None:
+def _validate_provider_config(provider_config: Any) -> StaticMounts | None:
     placement = getattr(provider_config, "placement", None)
     if placement is not None:
         if placement == "asgi":
@@ -105,7 +107,7 @@ def _validate_provider_config(provider_config: Any) -> _StaticMounts | None:
     if len(directory_indexes) != 1:
         message = "all native static mounts must use the same directory index"
         raise ValueError(message)
-    return _StaticMounts(
+    return StaticMounts(
         routes=tuple(routes),
         mounts=tuple(directories),
         directory_index=directory_indexes.pop(),
@@ -132,7 +134,7 @@ def _directory_has_entries(directory: Path) -> bool:
         return next(entries, None) is not None
 
 
-def _fallback(reason: str) -> _StaticMounts | None:
+def _fallback(reason: str) -> StaticMounts | None:
     logger.debug("Falling back to Litestar static files: %s", reason)
     logger.info("Using Litestar for static files")
     return None

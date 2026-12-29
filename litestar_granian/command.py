@@ -13,14 +13,16 @@ from typing import TYPE_CHECKING, Any
 
 from litestar_granian.logging import build_logging_config
 from litestar_granian.plugin import GranianPlugin
-from litestar_granian.static import _resolve_static_mounts
+from litestar_granian.static import resolve_static_mounts
 
 if TYPE_CHECKING:
     from litestar.cli._utils import LitestarEnv
 
 
 @dataclass(slots=True)
-class _GranianCommand:
+class GranianCommand:
+    """Resolved Granian child command, environment, and temporary files."""
+
     argv: list[str]
     temporary_files: tuple[Path, ...] = ()
     environment: dict[str, str] = field(default_factory=dict)
@@ -32,16 +34,17 @@ class _GranianCommand:
             path.unlink(missing_ok=True)
 
 
-def _is_free_threaded_build() -> bool:
+def is_free_threaded_build() -> bool:
+    """Return whether the current interpreter is a free-threaded Python build."""
     return bool(sysconfig.get_config_var("Py_GIL_DISABLED") == 1)
 
 
-def _build_granian_command(
+def build_granian_command(
     env: "LitestarEnv",
     options: Mapping[str, Any],
     *,
     free_threaded: bool | None = None,
-) -> _GranianCommand:
+) -> GranianCommand:
     """Build one native Granian command from the Litestar-facing options.
 
     On free-threaded Python builds Granian rejects ``--workers-kill-timeout``
@@ -51,7 +54,7 @@ def _build_granian_command(
     Returns:
         A command and any temporary files that must be cleaned up after use.
     """
-    is_free_threaded = _is_free_threaded_build() if free_threaded is None else free_threaded
+    is_free_threaded = is_free_threaded_build() if free_threaded is None else free_threaded
     runner_module, environment, pass_fds = _compatibility_process(options)
     argv = [sys.executable, "-m", runner_module, env.app_path, "--interface=asgi"]
 
@@ -61,8 +64,6 @@ def _build_granian_command(
     _add_value(argv, "uds-permissions", options.get("uds_permissions"))
     _add_value(argv, "http", options.get("http"))
     _add_value(argv, "workers", options.get("wc"))
-    _add_value(argv, "blocking-threads", options.get("blocking_threads"))
-    _add_value(argv, "blocking-threads-idle-timeout", options.get("blocking_threads_idle_timeout"))
     _add_value(argv, "runtime-threads", options.get("runtime_threads"))
     _add_value(argv, "runtime-blocking-threads", options.get("runtime_blocking_threads"))
     _add_value(argv, "runtime-mode", options.get("runtime_mode"))
@@ -142,7 +143,7 @@ def _build_granian_command(
         _add_value(argv, "metrics-port", options.get("metrics_port"))
 
     plugin = next((item for item in env.app.plugins if isinstance(item, GranianPlugin)), None) or GranianPlugin()
-    static_config = _resolve_static_mounts(
+    static_config = resolve_static_mounts(
         env.app,
         static_mode=plugin.static,
         explicit_routes=tuple(options.get("static_path_route") or ()),
@@ -158,11 +159,11 @@ def _build_granian_command(
     explicit_log_config = options.get("log_config")
     if explicit_log_config is not None:
         _add_value(argv, "log-config", explicit_log_config, absolute_path=True)
-        return _GranianCommand(argv, environment=environment, pass_fds=pass_fds)
+        return GranianCommand(argv, environment=environment, pass_fds=pass_fds)
 
     log_config = build_logging_config(getattr(env.app, "logging_config", None))
     if log_config is None:
-        return _GranianCommand(argv, environment=environment, pass_fds=pass_fds)
+        return GranianCommand(argv, environment=environment, pass_fds=pass_fds)
 
     fd, raw_path = tempfile.mkstemp(prefix="litestar-granian-", suffix=".json")
     config_path = Path(raw_path)
@@ -173,7 +174,7 @@ def _build_granian_command(
         config_path.unlink(missing_ok=True)
         raise
     _add_value(argv, "log-config", config_path, absolute_path=True)
-    return _GranianCommand(argv, (config_path,), environment, pass_fds)
+    return GranianCommand(argv, (config_path,), environment, pass_fds)
 
 
 def _compatibility_process(options: Mapping[str, Any]) -> tuple[str, dict[str, str], tuple[int, ...]]:

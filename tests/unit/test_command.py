@@ -18,7 +18,7 @@ from granian.log import LogLevels
 
 from litestar_granian import command
 from litestar_granian.cli import _validate_cli_options, run_command
-from litestar_granian.command import _build_granian_command
+from litestar_granian.command import build_granian_command
 from litestar_granian.logging import build_logging_config
 from litestar_granian.plugin import GranianPlugin
 
@@ -81,7 +81,7 @@ def _options(**overrides: Any) -> dict[str, Any]:
 
 
 def _argv(**overrides: Any) -> list[str]:
-    built = _build_granian_command(_env(), _options(**overrides))
+    built = build_granian_command(_env(), _options(**overrides))
     try:
         return built.argv
     finally:
@@ -142,8 +142,6 @@ def test_worker_lifecycle_and_runtime_options_are_forwarded(tmp_path: Path) -> N
         pid_file=pid_file,
         respawn_failed_workers=True,
         respawn_interval=7.5,
-        blocking_threads=4,
-        blocking_threads_idle_timeout=45,
         runtime_threads=3,
         runtime_blocking_threads=2,
         py_runtime=PyRuntimes.asyncio,
@@ -160,8 +158,6 @@ def test_worker_lifecycle_and_runtime_options_are_forwarded(tmp_path: Path) -> N
     assert f"--pid-file={pid_file.resolve()}" in argv
     assert "--respawn-failed-workers" in argv
     assert "--respawn-interval=7.5" in argv
-    assert "--blocking-threads=4" in argv
-    assert "--blocking-threads-idle-timeout=45" in argv
     assert "--runtime-threads=3" in argv
     assert "--runtime-blocking-threads=2" in argv
     assert "--py-runtime=asyncio" in argv
@@ -169,7 +165,7 @@ def test_worker_lifecycle_and_runtime_options_are_forwarded(tmp_path: Path) -> N
     assert "--backpressure-timeout=2500" in argv
     assert "--backpressure-response=429" in argv
     assert "--workers-lifetime=3600" in argv
-    assert ("--workers-kill-timeout=5" in argv) is (not command._is_free_threaded_build())
+    assert ("--workers-kill-timeout=5" in argv) is (not command.is_free_threaded_build())
     assert "--workers-max-rss=512" in argv
     assert "--rss-sample-interval=10" in argv
     assert "--rss-samples=3" in argv
@@ -181,14 +177,14 @@ def test_workers_kill_timeout_is_omitted_on_free_threaded_builds(
     free_threaded: bool,
     expected: bool,
 ) -> None:
-    built = _build_granian_command(_env(), _options(workers_kill_timeout=5), free_threaded=free_threaded)
+    built = build_granian_command(_env(), _options(workers_kill_timeout=5), free_threaded=free_threaded)
     try:
         assert ("--workers-kill-timeout=5" in built.argv) is expected
     finally:
         built.cleanup()
 
 
-def test_granian_3_options_forward_and_parse_through_granian_cli(tmp_path: Path) -> None:
+def test_runtime_backpressure_and_ssl_cipher_options_parse_through_granian_cli(tmp_path: Path) -> None:
     certificate = tmp_path / "cert.pem"
     keyfile = tmp_path / "key.pem"
     certificate.write_text("certificate")
@@ -197,10 +193,10 @@ def test_granian_3_options_forward_and_parse_through_granian_cli(tmp_path: Path)
         SSLCipherSuites.tls13_aes_256_gcm_sha384,
         SSLCipherSuites.tls12_ecdhe_ecdsa_with_aes_256_gcm_sha384,
     )
-    built = _build_granian_command(
+    built = build_granian_command(
         _env(),
         _options(
-            py_runtime=PyRuntimes.asyncio,
+            py_runtime="asyncio",
             py_runtime_threads=2,
             backpressure_timeout=1500,
             backpressure_response="429",
@@ -227,8 +223,19 @@ def test_granian_3_options_forward_and_parse_through_granian_cli(tmp_path: Path)
         built.cleanup()
 
 
-def test_removed_task_impl_option_is_not_exposed() -> None:
-    assert "--task-impl" not in _PLUGIN_LONG_OPTIONS
+@pytest.mark.parametrize("runtime", ["asyncio", "trio", "tonio", "tonio-colored"])
+def test_py_runtime_accepts_asgi_choices(runtime: str) -> None:
+    parameter = next(param for param in run_command.params if param.name == "py_runtime")
+
+    assert parameter.type.convert(runtime, parameter, None) == runtime
+
+
+@pytest.mark.parametrize("runtime", ["gevent", "threading", "tonio-gen"])
+def test_py_runtime_rejects_non_asgi_choices(runtime: str) -> None:
+    parameter = next(param for param in run_command.params if param.name == "py_runtime")
+
+    with pytest.raises(UsageError):
+        parameter.type.convert(runtime, parameter, None)
 
 
 def test_working_directory_env_files_metrics_and_uds_are_forwarded(tmp_path: Path) -> None:
@@ -293,7 +300,7 @@ def test_explicit_log_config_wins_completely(tmp_path: Path) -> None:
     config_path = tmp_path / "logging.json"
     config_path.write_text('{"version": 1}')
 
-    built = _build_granian_command(
+    built = build_granian_command(
         _env(GranianPlugin(), _structural_logging_config()),
         _options(log_config=config_path),
     )
@@ -304,7 +311,7 @@ def test_explicit_log_config_wins_completely(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_automatic_formatter_matching_generates_mode_600_config() -> None:
-    built = _build_granian_command(_env(GranianPlugin(), _structural_logging_config()), _options())
+    built = build_granian_command(_env(GranianPlugin(), _structural_logging_config()), _options())
     try:
         (config_path,) = built.temporary_files
         payload = json.loads(config_path.read_text())
@@ -321,7 +328,7 @@ def test_no_logging_config_keeps_granian_native_logging(monkeypatch: pytest.Monk
     monkeypatch.setattr(logger, "handlers", [])
     monkeypatch.setattr(logger, "propagate", False)
 
-    built = _build_granian_command(_env(GranianPlugin(), None), _options())
+    built = build_granian_command(_env(GranianPlugin(), None), _options())
 
     assert not any(argument.startswith("--log-config=") for argument in built.argv)
     assert built.temporary_files == ()
@@ -446,17 +453,13 @@ def test_tls13_requires_at_least_one_tls13_cipher_suite(tmp_path: Path) -> None:
     )
 
 
-def test_v016_help_preserves_litestar_and_deprecated_compatibility_options() -> None:
+def test_help_preserves_litestar_aliases_and_excludes_removed_options() -> None:
     option_names = {
         option
         for parameter in run_command.params
         for option in (*parameter.opts, *getattr(parameter, "secondary_opts", ()))
     }
 
-    assert "--in-subprocess" in option_names
-    assert "--no-subprocess" in option_names
-    assert "--use-litestar-logger" in option_names
-    assert "--no-litestar-logger" in option_names
     assert "--reload-include" in option_names
     assert "--reload-exclude" in option_names
     assert "-I" in option_names
@@ -473,9 +476,20 @@ def test_v016_help_preserves_litestar_and_deprecated_compatibility_options() -> 
     assert "-q" in option_names
     assert "--quiet-console" in option_names
 
+    removed = {
+        "--in-subprocess",
+        "--no-subprocess",
+        "--use-litestar-logger",
+        "--no-litestar-logger",
+        "--blocking-threads",
+        "--blocking-threads-idle-timeout",
+        "--task-impl",
+    }
+    assert option_names.isdisjoint(removed)
+
 
 def test_litestar_reload_filters_use_compatibility_runner() -> None:
-    built = _build_granian_command(
+    built = build_granian_command(
         _env(),
         _options(reload=True, reload_include=("*.html",), reload_exclude=("*.tmp",)),
     )
@@ -487,7 +501,7 @@ def test_litestar_reload_filters_use_compatibility_runner() -> None:
 
 @pytest.mark.skipif(sys.platform == "win32", reason="inherited file descriptors are POSIX-only")
 def test_litestar_file_descriptor_uses_compatibility_runner() -> None:
-    built = _build_granian_command(_env(), _options(fd=7))
+    built = build_granian_command(_env(), _options(fd=7))
 
     assert built.argv[:4] == [sys.executable, "-m", "litestar_granian._runner", "app:app"]
     assert built.environment["LITESTAR_GRANIAN_FILE_DESCRIPTOR"] == "7"
@@ -514,7 +528,7 @@ def test_worker_count_has_no_cpu_based_maximum() -> None:
         ("http2_max_send_buffer_size", 1024, None),
     ],
 )
-def test_http2_ranges_match_granian_279(name: str, minimum: int, maximum: int | None) -> None:
+def test_http2_option_ranges(name: str, minimum: int, maximum: int | None) -> None:
     parameter = next(parameter for parameter in run_command.params if parameter.name == name)
     parameter_type: Any = parameter.type
 
@@ -573,8 +587,6 @@ _NON_GRANIAN_OPTIONS = {
     "fd",
     "reload_include",
     "reload_exclude",
-    "in_subprocess",
-    "use_litestar_logger",
 }
 
 
@@ -585,11 +597,12 @@ _PLUGIN_LONG_OPTIONS = {
     if opt.startswith("--")
 }
 _MANAGED_GRANIAN_OPTIONS = {"app", "interface", "factory", "version", "log_enabled", "log_level"}
+_NON_ASGI_GRANIAN_OPTIONS = {"blocking_threads", "blocking_threads_idle_timeout"}
 
 
 @pytest.mark.parametrize("parameter", granian_cli.cli.params, ids=lambda param: param.name or "")
 def test_every_granian_cli_option_is_exposed(parameter: Parameter) -> None:
-    if parameter.name in _MANAGED_GRANIAN_OPTIONS:
+    if parameter.name in _MANAGED_GRANIAN_OPTIONS | _NON_ASGI_GRANIAN_OPTIONS:
         return
     granian_long_options = {
         opt for opt in (*parameter.opts, *getattr(parameter, "secondary_opts", ())) if opt.startswith("--")
@@ -630,7 +643,7 @@ def test_built_command_parses_through_granian_cli_and_supports_factory_and_auto_
     )
     app_dir = tmp_path / "src"
     app_dir.mkdir()
-    built = _build_granian_command(
+    built = build_granian_command(
         _env(
             GranianPlugin(static="auto"),
             is_app_factory=True,
@@ -663,7 +676,7 @@ def test_app_dir_and_distinct_working_dir_prepends_pythonpath_without_compat_run
     working_dir.mkdir()
     monkeypatch.setenv("PYTHONPATH", "/existing/path")
 
-    built = _build_granian_command(_env(cwd=app_dir), _options(working_dir=working_dir))
+    built = build_granian_command(_env(cwd=app_dir), _options(working_dir=working_dir))
     try:
         assert built.argv[:4] == [sys.executable, "-m", "granian", "app:app"]
         assert f"--working-dir={working_dir.resolve()}" in built.argv
@@ -673,7 +686,7 @@ def test_app_dir_and_distinct_working_dir_prepends_pythonpath_without_compat_run
 
 
 def test_empty_reload_patterns_do_not_trigger_compatibility_runner() -> None:
-    built = _build_granian_command(_env(), _options(reload_include=("",), reload_exclude=("",)))
+    built = build_granian_command(_env(), _options(reload_include=("",), reload_exclude=("",)))
     try:
         assert built.argv[:4] == [sys.executable, "-m", "granian", "app:app"]
         assert built.environment == {}

@@ -11,9 +11,9 @@ import pytest
 
 from litestar_granian.supervisor import (
     _CREATE_NEW_PROCESS_GROUP,
-    _GranianSupervisor,
+    GranianSupervisor,
+    SignalForwarder,
     _map_exit_code,
-    _SignalForwarder,
 )
 from tests.integration import _runtime as runtime_helpers
 
@@ -27,7 +27,7 @@ def test_supervisor_starts_new_posix_session(monkeypatch: pytest.MonkeyPatch) ->
     popen = MagicMock(return_value=process)
     monkeypatch.setattr(subprocess, "Popen", popen)
 
-    exit_code = _GranianSupervisor(["python", "-m", "granian", "app:app"], kill_timeout=5).run()
+    exit_code = GranianSupervisor(["python", "-m", "granian", "app:app"], kill_timeout=5).run()
 
     assert exit_code == 0
     popen.assert_called_once_with(
@@ -44,7 +44,7 @@ def test_supervisor_passes_child_environment_and_file_descriptors(monkeypatch: p
     popen = MagicMock(return_value=process)
     monkeypatch.setattr(subprocess, "Popen", popen)
 
-    exit_code = _GranianSupervisor(
+    exit_code = GranianSupervisor(
         ["python", "-m", "litestar_granian._runner", "app:app"],
         kill_timeout=5,
         environment={"COMPAT": "1"},
@@ -68,7 +68,7 @@ def test_pending_termination_signal_is_forwarded_after_child_attachment(monkeypa
     monkeypatch.setattr(os, "kill", kill)
     monkeypatch.setattr(signal, "setitimer", MagicMock())
 
-    supervisor = _GranianSupervisor(["granian", "app:app"], kill_timeout=5)
+    supervisor = GranianSupervisor(["granian", "app:app"], kill_timeout=5)
     supervisor.forward(signal.SIGTERM)
     supervisor.run()
 
@@ -84,7 +84,7 @@ def test_repeated_termination_signal_kills_process_group(monkeypatch: pytest.Mon
     monkeypatch.setattr(os, "kill", kill)
     monkeypatch.setattr(os, "killpg", killpg)
     monkeypatch.setattr(signal, "setitimer", MagicMock())
-    supervisor = _GranianSupervisor(["granian", "app:app"], kill_timeout=5)
+    supervisor = GranianSupervisor(["granian", "app:app"], kill_timeout=5)
     supervisor._process = process
 
     supervisor.forward(signal.SIGINT)
@@ -104,7 +104,7 @@ def test_sighup_is_forwarded_without_starting_shutdown(monkeypatch: pytest.Monke
     monkeypatch.setattr(os, "kill", kill)
     monkeypatch.setattr(os, "killpg", killpg)
     monkeypatch.setattr(signal, "setitimer", setitimer)
-    supervisor = _GranianSupervisor(["granian", "app:app"], kill_timeout=5)
+    supervisor = GranianSupervisor(["granian", "app:app"], kill_timeout=5)
     supervisor._process = process
     supervisor._alarm_installed = True
 
@@ -127,7 +127,7 @@ def test_first_termination_signal_arms_kill_deadline_timer(monkeypatch: pytest.M
     monkeypatch.setattr(os, "kill", MagicMock())
     monkeypatch.setattr(signal, "setitimer", setitimer)
 
-    supervisor = _GranianSupervisor(["granian", "app:app"], kill_timeout=5)
+    supervisor = GranianSupervisor(["granian", "app:app"], kill_timeout=5)
     supervisor.forward(signal.SIGTERM)
     supervisor.run()
 
@@ -162,7 +162,7 @@ def test_kill_deadline_alarm_kills_process_group(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(signal, "signal", MagicMock(side_effect=record_handler))
     monkeypatch.setattr(signal, "setitimer", MagicMock())
 
-    supervisor = _GranianSupervisor(["granian", "app:app"], kill_timeout=5)
+    supervisor = GranianSupervisor(["granian", "app:app"], kill_timeout=5)
     supervisor.forward(signal.SIGTERM)
     exit_code = supervisor.run()
 
@@ -183,7 +183,7 @@ def test_run_restores_previous_alarm_handler(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(signal, "signal", signal_api)
     monkeypatch.setattr(signal, "setitimer", setitimer)
 
-    _GranianSupervisor(["granian", "app:app"], kill_timeout=5).run()
+    GranianSupervisor(["granian", "app:app"], kill_timeout=5).run()
 
     installed, restored = signal_api.call_args_list
     assert installed.args[0] == signal.SIGALRM
@@ -202,7 +202,7 @@ def test_run_restores_default_alarm_handler_when_previous_is_foreign(monkeypatch
     monkeypatch.setattr(signal, "signal", signal_api)
     monkeypatch.setattr(signal, "setitimer", MagicMock())
 
-    _GranianSupervisor(["granian", "app:app"], kill_timeout=5).run()
+    GranianSupervisor(["granian", "app:app"], kill_timeout=5).run()
 
     assert signal_api.call_args_list[-1].args == (signal.SIGALRM, signal.SIG_DFL)
 
@@ -217,7 +217,7 @@ def test_forward_after_child_exit_leaves_the_reaped_group_alone(monkeypatch: pyt
     monkeypatch.setattr(os, "kill", kill)
     monkeypatch.setattr(os, "killpg", killpg)
     monkeypatch.setattr(signal, "setitimer", setitimer)
-    supervisor = _GranianSupervisor(["granian", "app:app"], kill_timeout=5)
+    supervisor = GranianSupervisor(["granian", "app:app"], kill_timeout=5)
     supervisor._process = process
     supervisor._alarm_installed = True
 
@@ -236,7 +236,7 @@ def test_kill_group_after_child_exit_leaves_the_reaped_group_alone(monkeypatch: 
     process.poll.return_value = 0
     killpg = MagicMock()
     monkeypatch.setattr(os, "killpg", killpg)
-    supervisor = _GranianSupervisor(["granian", "app:app"], kill_timeout=5)
+    supervisor = GranianSupervisor(["granian", "app:app"], kill_timeout=5)
     supervisor._process = process
 
     supervisor._kill_group()
@@ -253,7 +253,7 @@ def test_process_lookup_error_from_kill_does_not_propagate(monkeypatch: pytest.M
     monkeypatch.setattr(os, "kill", kill)
     monkeypatch.setattr(os, "killpg", killpg)
     monkeypatch.setattr(signal, "setitimer", MagicMock())
-    supervisor = _GranianSupervisor(["granian", "app:app"], kill_timeout=5)
+    supervisor = GranianSupervisor(["granian", "app:app"], kill_timeout=5)
     supervisor._process = process
 
     supervisor.forward(signal.SIGTERM)
@@ -273,7 +273,7 @@ def test_failed_wait_kills_and_reaps_process_group(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(os, "killpg", killpg)
 
     with pytest.raises(RuntimeError, match="wait failed"):
-        _GranianSupervisor(["granian", "app:app"], kill_timeout=5).run()
+        GranianSupervisor(["granian", "app:app"], kill_timeout=5).run()
 
     killpg.assert_called_once_with(123, signal.SIGKILL)
     assert [call.kwargs for call in process.wait.call_args_list] == [{}, {"timeout": 1.0}]
@@ -291,7 +291,7 @@ def test_popen_failure_restores_alarm_handler_without_killing(monkeypatch: pytes
     monkeypatch.setattr(os, "killpg", killpg)
 
     with pytest.raises(OSError, match="spawn failed"):
-        _GranianSupervisor(["granian", "app:app"], kill_timeout=5).run()
+        GranianSupervisor(["granian", "app:app"], kill_timeout=5).run()
 
     killpg.assert_not_called()
     assert signal_api.call_args_list[-1].args == (signal.SIGALRM, previous)
@@ -313,7 +313,7 @@ def test_pending_signal_failure_kills_child_and_restores_alarm(monkeypatch: pyte
     monkeypatch.setattr(signal, "signal", signal_api)
     monkeypatch.setattr(signal, "setitimer", setitimer)
 
-    supervisor = _GranianSupervisor(["granian", "app:app"], kill_timeout=5)
+    supervisor = GranianSupervisor(["granian", "app:app"], kill_timeout=5)
     supervisor.forward(signal.SIGTERM)
     with pytest.raises(RuntimeError, match="signal failed"):
         supervisor.run()
@@ -336,7 +336,7 @@ def test_windows_uses_process_group_and_list_taskkill(monkeypatch: pytest.Monkey
         MagicMock(return_value=r"C:\Windows\System32\taskkill.exe"),
     )
 
-    supervisor = _GranianSupervisor(["granian", "app:app"], kill_timeout=5, platform="win32")
+    supervisor = GranianSupervisor(["granian", "app:app"], kill_timeout=5, platform="win32")
     supervisor._process = process
     supervisor.forward(signal.SIGTERM)
     supervisor.forward(signal.SIGTERM)
@@ -369,7 +369,7 @@ def test_windows_expired_deadline_kills_process_group(monkeypatch: pytest.Monkey
         MagicMock(return_value=r"C:\Windows\System32\taskkill.exe"),
     )
 
-    supervisor = _GranianSupervisor(["granian", "app:app"], kill_timeout=5, platform="win32")
+    supervisor = GranianSupervisor(["granian", "app:app"], kill_timeout=5, platform="win32")
     supervisor.forward(signal.SIGTERM)
     exit_code = supervisor.run()
 
@@ -387,7 +387,7 @@ def test_signal_forwarder_restores_every_installed_handler(monkeypatch: pytest.M
     original = object()
     signal_api = MagicMock(return_value=original)
     monkeypatch.setattr(signal, "signal", signal_api)
-    forwarder = _SignalForwarder(supervisor)
+    forwarder = SignalForwarder(supervisor)
 
     forwarder.install()
     forwarder.restore()
@@ -405,7 +405,7 @@ def test_signal_forwarder_restores_every_installed_handler(monkeypatch: pytest.M
 def test_signal_forwarder_restores_handlers_that_python_did_not_install(monkeypatch: pytest.MonkeyPatch) -> None:
     signal_api = MagicMock(return_value=None)
     monkeypatch.setattr(signal, "signal", signal_api)
-    forwarder = _SignalForwarder(MagicMock())
+    forwarder = SignalForwarder(MagicMock())
 
     forwarder.install()
     signal_api.reset_mock()

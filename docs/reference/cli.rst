@@ -159,7 +159,7 @@ Network binding, socket handoff, HTTP/WebSocket protocol toggles, and process me
 Workers & Runtime
 -----------------
 
-Granian worker concurrency, Rust tokio runtime threads, blocking thread pools, event loops, and worker respawn policies.
+Granian worker concurrency, Rust tokio runtime threads, Python runtimes, event loops, and worker respawn policies.
 
 .. option:: -W <wc>, --wc <wc>, --web-concurrency <wc>, --workers <wc>
 
@@ -183,7 +183,7 @@ Granian worker concurrency, Rust tokio runtime threads, blocking thread pools, e
 
    .. rst-class:: granian-option-meta
 
-   *Type:* ``choice`` | *Choices:* ``asyncio``, ``gevent``, ``tonio``, ``tonio-colored``, ``tonio-gen``, ``threading``, ``trio`` | *Env:* ``GRANIAN_PY_RUNTIME``
+   *Type:* ``choice`` | *Choices:* ``asyncio``, ``trio``, ``tonio``, ``tonio-colored`` | *Env:* ``GRANIAN_PY_RUNTIME``
 
 .. option:: --py-runtime-threads <py-runtime-threads>
 
@@ -208,22 +208,6 @@ Granian worker concurrency, Rust tokio runtime threads, blocking thread pools, e
    .. rst-class:: granian-option-meta
 
    *Type:* ``integer range`` | *Env:* ``GRANIAN_RUNTIME_BLOCKING_THREADS``
-
-.. option:: --blocking-threads <blocking-threads>
-
-   Number of blocking threads (per worker)
-
-   .. rst-class:: granian-option-meta
-
-   *Type:* ``integer range`` | *Env:* ``GRANIAN_BLOCKING_THREADS``
-
-.. option:: --blocking-threads-idle-timeout <blocking-threads-idle-timeout>
-
-   The maximum amount of time an idle blocking thread will be kept alive (supports human-readable format like '5m', '30s')
-
-   .. rst-class:: granian-option-meta
-
-   *Type:* ``duration`` | *Default:* ``30`` | *Env:* ``GRANIAN_BLOCKING_THREADS_IDLE_TIMEOUT``
 
 .. option:: --loop <loop>
 
@@ -582,7 +566,7 @@ Granian logging and access logs, built-in Prometheus metrics exporter, and Rust-
 Development, Reload & Compatibility
 -----------------------------------
 
-Watchfiles auto-reload filters, Litestar debug/PDB toggles, and deprecated compatibility flags.
+Watchfiles auto-reload filters and Litestar debug, PDB, and console toggles.
 
 .. option:: -r, --reload, --no-reload
 
@@ -679,19 +663,3 @@ Watchfiles auto-reload filters, Litestar debug/PDB toggles, and deprecated compa
    .. rst-class:: granian-option-meta
 
    *Type:* ``flag`` | *Default:* ``disabled`` | *Env:* ``LITESTAR_QUIET_CONSOLE``
-
-.. option:: --in-subprocess, --no-subprocess
-
-   Deprecated compatibility option; supervised execution is always used.
-
-   .. rst-class:: granian-option-meta
-
-   *Type:* ``flag`` | *Default:* ``False`` | *Env:* ``LITESTAR_GRANIAN_IN_SUBPROCESS``
-
-.. option:: --use-litestar-logger, --no-litestar-logger
-
-   Deprecated compatibility option; formatter matching is automatic.
-
-   .. rst-class:: granian-option-meta
-
-   *Type:* ``flag`` | *Default:* ``False`` | *Env:* ``LITESTAR_GRANIAN_USE_LITESTAR_LOGGER``

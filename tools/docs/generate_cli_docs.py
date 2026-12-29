@@ -44,7 +44,7 @@ _OPTION_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     (
         "Workers & Runtime",
-        "Granian worker concurrency, Rust tokio runtime threads, blocking thread pools, event loops, and worker respawn policies.",
+        "Granian worker concurrency, Rust tokio runtime threads, Python runtimes, event loops, and worker respawn policies.",
         (
             "wc",
             "runtime_mode",
@@ -52,8 +52,6 @@ _OPTION_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "py_runtime_threads",
             "runtime_threads",
             "runtime_blocking_threads",
-            "blocking_threads",
-            "blocking_threads_idle_timeout",
             "loop",
             "respawn_failed_workers",
             "respawn_interval",
@@ -113,7 +111,7 @@ _OPTION_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     (
         "Development, Reload & Compatibility",
-        "Watchfiles auto-reload filters, Litestar debug/PDB toggles, and deprecated compatibility flags.",
+        "Watchfiles auto-reload filters and Litestar debug, PDB, and console toggles.",
         (
             "reload",
             "reload_paths",
@@ -127,8 +125,6 @@ _OPTION_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "debug",
             "pdb",
             "quiet_console",
-            "in_subprocess",
-            "use_litestar_logger",
         ),
     ),
 )

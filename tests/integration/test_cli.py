@@ -195,8 +195,8 @@ def test_free_threaded_usage_errors_precede_command_and_supervisor_startup(
     build_command = MagicMock()
     run_supervised = MagicMock(return_value=0)
     server_lifespan = MagicMock()
-    monkeypatch.setattr(cli, "_is_free_threaded_build", lambda: True, raising=False)
-    monkeypatch.setattr(cli, "_build_granian_command", build_command)
+    monkeypatch.setattr(cli, "is_free_threaded_build", lambda: True, raising=False)
+    monkeypatch.setattr(cli, "build_granian_command", build_command)
     monkeypatch.setattr(cli, "_run_supervised", run_supervised)
     monkeypatch.setattr(cli, "_server_lifespan", server_lifespan)
 
@@ -219,7 +219,7 @@ def test_ordinary_build_forwards_reload_and_worker_rss(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     run_supervised = MagicMock(return_value=0)
-    monkeypatch.setattr(cli, "_is_free_threaded_build", lambda: False, raising=False)
+    monkeypatch.setattr(cli, "is_free_threaded_build", lambda: False, raising=False)
     monkeypatch.setattr(cli, "_run_supervised", run_supervised)
 
     result = runner.invoke(
@@ -248,7 +248,7 @@ def test_free_threaded_build_omits_workers_kill_timeout_from_granian_argv(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     run_supervised = MagicMock(return_value=0)
-    monkeypatch.setattr(cli, "_is_free_threaded_build", lambda: True, raising=False)
+    monkeypatch.setattr(cli, "is_free_threaded_build", lambda: True, raising=False)
     monkeypatch.setattr(cli, "_run_supervised", run_supervised)
 
     result = runner.invoke(
@@ -352,9 +352,7 @@ def test_readonly_debug_property_is_not_mutated_and_warns_when_precreated(
         return 0
 
     monkeypatch.setattr(cli, "_run_supervised", run_supervised)
-    monkeypatch.setattr(
-        cli, "_build_granian_command", lambda *_a, **_kw: SimpleNamespace(argv=[], cleanup=lambda: None)
-    )
+    monkeypatch.setattr(cli, "build_granian_command", lambda *_a, **_kw: SimpleNamespace(argv=[], cleanup=lambda: None))
     result = runner.invoke(cli.run_command, ["--debug", "--pdb"], obj=env)
 
     assert result.exit_code == 0, result.output
@@ -419,7 +417,7 @@ def test_reload_dir_alias_is_forwarded(
     watched = tmp_path / "watched"
     watched.mkdir()
     run_supervised = MagicMock(return_value=0)
-    monkeypatch.setattr(cli, "_is_free_threaded_build", lambda: False, raising=False)
+    monkeypatch.setattr(cli, "is_free_threaded_build", lambda: False, raising=False)
     monkeypatch.setattr(cli, "_run_supervised", run_supervised)
 
     result = runner.invoke(
@@ -440,7 +438,7 @@ def test_litestar_reload_filters_are_forwarded_and_enable_reload(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     run_supervised = MagicMock(return_value=0)
-    monkeypatch.setattr(cli, "_is_free_threaded_build", lambda: False, raising=False)
+    monkeypatch.setattr(cli, "is_free_threaded_build", lambda: False, raising=False)
     monkeypatch.setattr(cli, "_run_supervised", run_supervised)
 
     result = runner.invoke(
@@ -464,21 +462,23 @@ def test_litestar_reload_filters_are_forwarded_and_enable_reload(
 
 
 @pytest.mark.parametrize(
-    ("option_name", "expected_warning"),
+    "option_name",
     [
-        ("--in-subprocess", "--in-subprocess/--no-subprocess is deprecated and ignored"),
-        ("--no-subprocess", "--in-subprocess/--no-subprocess is deprecated and ignored"),
-        ("--use-litestar-logger", "Granian formatting now matches Litestar automatically"),
-        ("--no-litestar-logger", "Granian formatting now matches Litestar automatically"),
+        "--in-subprocess",
+        "--no-subprocess",
+        "--use-litestar-logger",
+        "--no-litestar-logger",
+        "--blocking-threads",
+        "--blocking-threads-idle-timeout",
+        "--task-impl",
     ],
 )
-def test_removed_boolean_options_warn_and_are_ignored(
+def test_removed_options_are_rejected(
     runner: CliRunner,
     root_command: LitestarGroup,
     app_file: Path,
     monkeypatch: pytest.MonkeyPatch,
     option_name: str,
-    expected_warning: str,
 ) -> None:
     run_supervised = MagicMock(return_value=0)
     monkeypatch.setattr(cli, "_run_supervised", run_supervised)
@@ -488,10 +488,11 @@ def test_removed_boolean_options_warn_and_are_ignored(
         ["--app", f"{app_file.stem}:app", "run", option_name],
     )
 
-    assert result.exit_code == 0, result.output
-    assert expected_warning in _plain_output(result.output)
-    argv = run_supervised.call_args.args[1].argv
-    assert all("subprocess" not in arg and "litestar-logger" not in arg for arg in argv)
+    assert result.exit_code == 2
+    output = _plain_output(result.output)
+    assert "No such option" in output
+    assert option_name in output
+    run_supervised.assert_not_called()
 
 
 @pytest.mark.parametrize("alias", ["-U", "--unix-domain-socket", "--uds"])
@@ -691,9 +692,9 @@ def test_build_options_match_the_declared_command_parameters(
         return SimpleNamespace(argv=[], environment={}, pass_fds=(), cleanup=lambda: None)
 
     monkeypatch.setattr(cli, "create_ssl_files", MagicMock(return_value=(str(certificate), str(keyfile))))
-    monkeypatch.setattr(cli, "_build_granian_command", build_granian_command)
+    monkeypatch.setattr(cli, "build_granian_command", build_granian_command)
     monkeypatch.setattr(cli, "_run_supervised", MagicMock(return_value=0))
-    monkeypatch.setattr(cli, "_is_free_threaded_build", lambda: False)
+    monkeypatch.setattr(cli, "is_free_threaded_build", lambda: False)
 
     result = runner.invoke(
         root_command,
@@ -704,15 +705,11 @@ def test_build_options_match_the_declared_command_parameters(
             "--create-self-signed-cert",
             "--reload-include",
             "*.html",
-            "--no-subprocess",
         ],
     )
 
     assert result.exit_code == 0, result.output
-    expected_keys = {parameter.name for parameter in cli.run_command.params} - {
-        "in_subprocess",
-        "use_litestar_logger",
-    }
+    expected_keys = {parameter.name for parameter in cli.run_command.params}
     assert set(observed) == expected_keys
     assert observed["reload"] is True
     assert observed["ssl_certificate"] == certificate

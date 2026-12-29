@@ -36,7 +36,7 @@ Workers, Runtime, and Event Loops
 - :option:`--workers <litestar run --workers>` (:option:`--web-concurrency <litestar run --web-concurrency>` or :option:`--wc <litestar run --wc>`) selects the number of application workers.
 - :option:`--runtime-threads <litestar run --runtime-threads>` selects Rust network I/O threads per worker.
 - :option:`--runtime-mode <litestar run --runtime-mode>` selects Granian's Rust runtime mode (``auto``, ``st``, or ``mt``).
-- :option:`--py-runtime <litestar run --py-runtime>` and :option:`--py-runtime-threads <litestar run --py-runtime-threads>` configure Granian's Python runtime implementation and thread count.
+- :option:`--py-runtime <litestar run --py-runtime>` and :option:`--py-runtime-threads <litestar run --py-runtime-threads>` configure Granian's ASGI Python runtime (``asyncio``, ``trio`` on Litestar v2, or ``tonio``/``tonio-colored`` on free-threaded Python) and runtime thread count.
 - :option:`--loop <litestar run --loop>` selects the Python event-loop implementation (``auto``, ``asyncio``, ``uvloop``, ``rloop``, ``winloop``, or ``zuvloop``).
 - :option:`--backlog <litestar run --backlog>` limits queued connections on the listening socket (per worker on Linux TCP sockets and shared across workers on UDS, Windows, and macOS).
 - :option:`--backpressure <litestar run --backpressure>` limits requests queued for the Python interpreter per worker. Pair it with :option:`--backpressure-timeout <litestar run --backpressure-timeout>` and :option:`--backpressure-response <litestar run --backpressure-response>` to bound queue wait time and return ``429``, ``503``, or ``524`` on overload rather than exhausting per-worker database connection pools inside the application.

@@ -37,10 +37,6 @@ def test_help_exposes_only_truthful_compatibility_aliases() -> None:
     assert "-F" in result.output
     assert "--fd" in result.output
     assert "--file-descriptor" in result.output
-    assert "--in-subprocess" in result.output
-    assert "--no-subprocess" in result.output
-    logger_option = next(parameter for parameter in run_command.params if parameter.name == "use_litestar_logger")
-    assert "--no-litestar-logger" in logger_option.secondary_opts
     access_log_option = next(parameter for parameter in run_command.params if parameter.name == "log_access_enabled")
     assert "--access-log" in access_log_option.opts
     assert "--granian-access-log" in access_log_option.opts
