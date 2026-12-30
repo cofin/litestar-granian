@@ -601,6 +601,47 @@ def test_built_command_parses_through_granian_cli_and_supports_factory_and_auto_
         built.cleanup()
 
 
+def test_auto_static_falls_back_when_url_path_prefix_is_set(tmp_path: Path) -> None:
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "main.js").write_text("console.log('ok')")
+    provider = SimpleNamespace(
+        get_static_server_config=lambda: SimpleNamespace(
+            placement="native",
+            mounts=(SimpleNamespace(route="/assets", directory=assets, directory_index="index.html"),),
+            fallback_reason=None,
+        )
+    )
+    built = build_granian_command(
+        _env(GranianPlugin(static="auto"), extra_plugins=(provider,)),
+        _options(url_path_prefix="/sub"),
+    )
+    try:
+        assert "--url-path-prefix=/sub" in built.argv
+        assert not any(arg.startswith("--static-path-") for arg in built.argv)
+    finally:
+        built.cleanup()
+
+
+def test_explicit_static_mounts_are_forwarded_with_url_path_prefix(tmp_path: Path) -> None:
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    built = build_granian_command(
+        _env(GranianPlugin(static="auto")),
+        _options(
+            url_path_prefix="/sub",
+            static_path_route=("/sub/assets",),
+            static_path_mount=(assets,),
+        ),
+    )
+    try:
+        assert "--url-path-prefix=/sub" in built.argv
+        assert "--static-path-route=/sub/assets" in built.argv
+        assert f"--static-path-mount={assets.resolve()}" in built.argv
+    finally:
+        built.cleanup()
+
+
 def test_app_dir_and_distinct_working_dir_prepends_pythonpath_without_compat_runner(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
