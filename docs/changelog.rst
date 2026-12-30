@@ -3,6 +3,20 @@ Changelog
 
 All notable changes to ``litestar-granian`` are documented in this file.
 
+0.19.1
+------
+
+Added
+~~~~~
+
+- Added ``litestar_granian._cli_compat`` for progressive ``rich-click`` to ``click`` and ``rich`` to plain-text console selection, preferring public ``litestar.cli`` exports before falling back to ``litestar.cli._utils`` and ``litestar.cli.commands.core`` (`#104 <https://github.com/cofin/litestar-granian/pull/104>`_).
+
+Changed
+~~~~~~~
+
+- Removed ``rich`` and ``rich-click`` from base package dependencies and moved them to the ``dev`` group, so bare installs stay free of CLI UI dependencies on Litestar 3.0 (`#104 <https://github.com/cofin/litestar-granian/pull/104>`_).
+- Narrowed the ``cli`` optional extra from ``litestar[cli]>=2.25.0`` to ``click`` so installing ``litestar-granian[cli]`` on Litestar 2.25+ does not pull in ``uvicorn`` or optional event loops (`#104 <https://github.com/cofin/litestar-granian/pull/104>`_).
+
 0.19.0
 ------
 

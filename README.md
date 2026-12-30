@@ -31,6 +31,8 @@ Or with `pip`:
 pip install litestar-granian
 ```
 
+Litestar 2 includes the CLI dependencies automatically. On Litestar 3, also install `litestar[cli]` (for example `uv add "litestar[cli]" litestar-granian`) to run `litestar run`.
+
 Install an optional event loop extra when needed (`uvloop`, `rloop`, `winloop`, or `zuvloop`):
 
 ```bash

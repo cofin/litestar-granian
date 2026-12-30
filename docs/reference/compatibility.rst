@@ -74,10 +74,24 @@ option.
 Optional Extras
 ---------------
 
-The base package installs ``rich`` and ``rich-click`` so ``litestar run`` works
-on both Litestar 2.25+ and Litestar 3.0 without pulling in ``uvicorn`` or
-optional event loops. The ``cli`` extra installs ``litestar[cli]`` when full
-Litestar CLI extras are needed, and the ``rloop``, ``uvloop``, ``winloop``, and
-``zuvloop`` extras install the matching Granian event-loop integration. Install
-only the loop being validated and pass its explicit :option:`--loop <litestar run --loop>`
-value when testing it. ``--loop auto`` remains the default.
+The base package requires only ``litestar>=2.25.0`` and ``granian[all]>=3.0.0``
+so importing :class:`~litestar_granian.GranianPlugin` or running ``granian``
+directly does not pull in ``rich``, ``rich-click``, ``uvicorn``, or optional
+event loops.
+
+On Litestar 2.25+, ``litestar`` includes ``click``, ``rich``, and ``rich-click``
+by default, so ``litestar run`` works without extra packages. On Litestar 3.0,
+install ``litestar[cli]`` alongside ``litestar-granian`` (or
+``litestar[granian]`` when available) to use ``litestar run``.
+
+The ``cli`` extra installs ``click`` (matching other Litestar plugins) without
+pulling ``uvicorn`` or optional event loops on Litestar 2. When the CLI module
+loads, ``litestar-granian`` prefers ``rich-click`` and ``rich`` if installed,
+falls back to plain ``click`` and plain stdout output when they are absent, and
+prefers public ``litestar.cli`` exports before falling back to
+``litestar.cli._utils``.
+
+The ``rloop``, ``uvloop``, ``winloop``, and ``zuvloop`` extras install the
+matching Granian event-loop integration. Install only the loop being validated
+and pass its explicit :option:`--loop <litestar run --loop>` value when testing
+it. ``--loop auto`` remains the default.
