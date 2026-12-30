@@ -7,41 +7,65 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from click import Choice, UsageError
-from click.core import ParameterSource
-from click.exceptions import Exit
-from granian.cli import Duration, EnumType, option
 from granian.constants import PyRuntimes, SSLCipherSuites, SSLProtocols
 from granian.log import LogLevels
-from litestar.cli._utils import (
-    LitestarEnv,  # pyright: ignore[reportPrivateImportUsage]
-    console,  # pyright: ignore[reportPrivateImportUsage]
-    create_ssl_files,  # pyright: ignore[reportPrivateImportUsage]
-    isatty,  # type: ignore[attr-defined,unused-ignore]
-    show_app_info,  # pyright: ignore[reportPrivateImportUsage]
-)
-from litestar.cli.commands.core import (
-    CommaSplittedPath,
-    _server_lifespan,  # pyright: ignore[reportPrivateUsage]
-)
 
-from litestar_granian.command import (
-    GRANIAN_OPTIONS,
-    GranianCommand,
-    build_granian_command,
-    is_free_threaded_build,
-)
+from litestar_granian._cli_compat import load_click_primitives, load_litestar_cli_primitives
 from litestar_granian.supervisor import GranianSupervisor, SignalForwarder
 
-try:
-    from rich_click import Context, IntRange, command
-    from rich_click import Path as ClickPath
-except ImportError:
-    from click import Context, IntRange, command  # type: ignore[no-redef]
-    from click import Path as ClickPath
-
 if TYPE_CHECKING:
+    from click import Choice, Context, IntRange, UsageError, command
+    from click import Path as ClickPath
+    from click.core import ParameterSource
+    from click.exceptions import Exit
+    from granian.cli import Duration, EnumType, option
     from litestar import Litestar
+    from litestar.cli._utils import (
+        LitestarEnv,  # pyright: ignore[reportPrivateImportUsage]
+        console,  # pyright: ignore[reportPrivateImportUsage]
+        create_ssl_files,  # pyright: ignore[reportPrivateImportUsage]
+        isatty,  # type: ignore[attr-defined,unused-ignore]
+        show_app_info,  # pyright: ignore[reportPrivateImportUsage]
+    )
+    from litestar.cli.commands.core import (
+        CommaSplittedPath,
+        _server_lifespan,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    from litestar_granian.command import (
+        GRANIAN_OPTIONS,
+        GranianCommand,
+        build_granian_command,
+        is_free_threaded_build,
+    )
+else:
+    _click_primitives = load_click_primitives()
+    Choice = _click_primitives.choice
+    ClickPath = _click_primitives.path
+    Context = _click_primitives.context
+    Exit = _click_primitives.exit_error
+    IntRange = _click_primitives.int_range
+    ParameterSource = _click_primitives.parameter_source
+    UsageError = _click_primitives.usage_error
+    command = _click_primitives.command
+
+    _litestar_cli = load_litestar_cli_primitives()
+    CommaSplittedPath = _litestar_cli.comma_splitted_path
+    LitestarEnv = _litestar_cli.env
+    _server_lifespan = _litestar_cli.server_lifespan
+    console = _litestar_cli.console
+    create_ssl_files = _litestar_cli.create_ssl_files
+    isatty = _litestar_cli.isatty
+    show_app_info = _litestar_cli.show_app_info
+
+    from granian.cli import Duration, EnumType, option
+
+    from litestar_granian.command import (
+        GRANIAN_OPTIONS,
+        GranianCommand,
+        build_granian_command,
+        is_free_threaded_build,
+    )
 
 
 ASGI_PY_RUNTIMES: tuple[PyRuntimes, ...] = (
@@ -284,7 +308,7 @@ def run_command(ctx: Context, **options: Any) -> None:
     Granian child group owns ASGI workers and returns its normalized exit
     status to this command. ``ctx`` stays a named parameter so Litestar's
     CLI group injects the Click context by signature inspection.
-    """  # ruff: ignore[undocumented-raised-exception]
+    """
     reload_include = tuple(pattern for pattern in options["reload_include"] if pattern)
     reload_exclude = tuple(pattern for pattern in options["reload_exclude"] if pattern)
     reload = bool(options["reload"] or options["reload_paths"] or reload_include or reload_exclude)

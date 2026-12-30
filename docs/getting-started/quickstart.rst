@@ -39,6 +39,10 @@ Install ``litestar-granian`` with your preferred package manager:
 
          poetry add litestar-granian
 
+Litestar 2 includes the CLI dependencies by default. On Litestar 3, also install
+``litestar[cli]`` (for example ``uv add "litestar[cli]" litestar-granian``) to
+use ``litestar run``.
+
 Create the Application
 ----------------------
 

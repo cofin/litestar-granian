@@ -124,6 +124,63 @@ jobs:
       - name: Test
         run: uv run pytest tests
 
+  test-litestar-v3:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Bare import smoke test without litestar[cli]
+        run: |
+          trap 'rm -rf .venv-bare' EXIT
+          uv venv .venv-bare --python 3.12
+          uv pip install --python .venv-bare/bin/python --prerelease=allow . "litestar @ git+https://github.com/litestar-org/litestar.git@main"
+          .venv-bare/bin/python - <<'PY'
+          import importlib
+          import importlib.util
+          import sys
+
+          for package in ("rich", "rich_click", "uvicorn", "uvloop", "rloop", "winloop", "zuvloop"):
+              assert importlib.util.find_spec(package) is None, f"{package} should not be installed in bare Litestar 3 venv"
+
+          import litestar_granian
+          from litestar import Litestar
+          from litestar.exceptions import MissingDependencyException
+
+          app = Litestar(plugins=[litestar_granian.GranianPlugin()])
+          assert app is not None
+          for module in ("click", "rich", "rich_click", "granian", "litestar.cli"):
+              assert module not in sys.modules, f"{module} should not be imported during app construction"
+
+          try:
+              importlib.import_module("litestar_granian.cli")
+          except MissingDependencyException as exc:
+              assert "litestar[cli]" in str(exc), f"Unexpected error: {exc}"
+          else:
+              raise AssertionError("Expected MissingDependencyException importing litestar_granian.cli")
+          PY
+
+      - name: Install dependencies with Litestar 3 CLI
+        run: |
+          uv venv .venv-v3 --python 3.12
+          uv pip install --python .venv-v3/bin/python --prerelease=allow -e . "litestar[cli,testing] @ git+https://github.com/litestar-org/litestar.git@main" anyio pytest pytest-timeout structlog websockets
+
+      - name: Verify no optional event loops are installed
+        run: .venv-v3/bin/python tools/check_base_install.py
+
+      - name: Test on Litestar 3
+        run: .venv-v3/bin/pytest tests/unit tests/integration/test_cli.py tests/integration/test_cli_surface.py -q
+
   test-event-loops:
     runs-on: ${{ matrix.os }}
     env:

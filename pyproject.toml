@@ -24,8 +24,6 @@ classifiers = [
 dependencies = [
   "litestar>=2.25.0",
   "granian[all]>=3.0.0",
-  "rich>=13.0.0",
-  "rich-click>=1.9",
 ]
 description = "Granian HTTP and WebSocket server plugin for Litestar applications."
 keywords = [
@@ -58,7 +56,7 @@ Source = "https://github.com/cofin/litestar-granian"
 
 
 [project.optional-dependencies]
-cli = ["litestar[cli]>=2.25.0"]
+cli = ["click"]
 rloop = ["granian[rloop]>=3.0.0"]
 uvloop = ["granian[uvloop]>=3.0.0"]
 winloop = ["granian[winloop]>=3.0.0"]
@@ -96,6 +94,8 @@ dev = [
   "pyright",
   # - Testing
   "litestar[testing]>=2.25.0",
+  "rich>=13.0.0",
+  "rich-click>=1.9",
   "structlog>=26.1.0",
   "anyio",
   "websockets",
