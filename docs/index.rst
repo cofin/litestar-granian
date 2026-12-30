@@ -61,7 +61,7 @@ Run Litestar applications on `Granian <https://github.com/emmett-framework/grani
       :link: getting-started/index
       :link-type: doc
 
-      Installation, quickstart, ``v0.16`` migration notes, contribution workflow, and release changelog.
+      Installation, quickstart, ``v0.16`` and ``v0.19`` migration notes, contribution workflow, and release changelog.
 
    .. grid-item-card:: Guides
       :link: guides/index
@@ -126,7 +126,7 @@ Start the server with the standard ``litestar run`` command:
 
 .. code-block:: bash
 
-   litestar --app docs.examples.app:app run
+   litestar --app example:app run
 
 Core capabilities
 -----------------
@@ -169,6 +169,7 @@ When ``litestar run`` starts, the Litestar parent process enters application ``s
 
    Overview <getting-started/index>
    Quickstart <getting-started/quickstart>
+   Migration (v0.19) <migration/v0.19>
    Migration (v0.16) <migration/v0.16>
 
 .. toctree::
@@ -181,6 +182,7 @@ When ``litestar run`` starts, the Litestar parent process enters application ``s
    Logging & Metrics <guides/logging-and-metrics>
    Static Files <guides/static-files>
    Deployment & TLS <guides/deployment>
+   Troubleshooting <guides/troubleshooting>
 
 .. toctree::
    :hidden:
@@ -190,7 +192,7 @@ When ``litestar run`` starts, the Litestar parent process enters application ``s
    Overview <reference/index>
    Plugin API <reference/plugin>
    CLI Reference <reference/cli>
-   Compatibility & Behaviour <reference/compatibility>
+   Compatibility & Behavior <reference/compatibility>
 
 .. toctree::
    :hidden:

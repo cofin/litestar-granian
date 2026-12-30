@@ -18,7 +18,7 @@ inherited listening socket.
 
 .. code-block:: bash
 
-   litestar --app docs.examples.app:app run --host 0.0.0.0 --port 8080
+   litestar --app example:app run --host 0.0.0.0 --port 8080
 
 Use :option:`--reload <litestar run --reload>` during development. Passing
 :option:`--reload-paths <litestar run --reload-paths>`
@@ -30,19 +30,41 @@ are rejected before application resolution on free-threaded Python builds
 (``3.14t`` and ``3.15t``) because Granian does not support those combinations on
 thread-based workers.
 
+Configure with Environment Variables
+------------------------------------
+
+Every option backed by an environment variable can be set without passing CLI
+flags. Explicit flags take precedence over ``LITESTAR_*``, which take precedence
+over ``GRANIAN_*``:
+
+.. code-block:: bash
+
+   LITESTAR_PORT=8080 GRANIAN_WORKERS=4 litestar --app example:app run
+
+Unsupported ``GRANIAN_*`` variables (and ``GRANIAN_WORKERS_KILL_TIMEOUT`` on
+free-threaded Python) are removed from the Granian child environment so stale
+variables do not block startup.
+
 Workers, Runtime, and Event Loops
 ---------------------------------
 
 - :option:`--workers <litestar run --workers>` (:option:`--web-concurrency <litestar run --web-concurrency>` or :option:`--wc <litestar run --wc>`) selects the number of application workers.
 - :option:`--runtime-threads <litestar run --runtime-threads>` selects Rust network I/O threads per worker.
 - :option:`--runtime-mode <litestar run --runtime-mode>` selects Granian's Rust runtime mode (``auto``, ``st``, or ``mt``).
-- :option:`--py-runtime <litestar run --py-runtime>` and :option:`--py-runtime-threads <litestar run --py-runtime-threads>` configure Granian's ASGI Python runtime (``asyncio``, ``trio`` on Litestar v2, or ``tonio``/``tonio-colored`` on free-threaded Python) and runtime thread count.
+- :option:`--py-runtime <litestar run --py-runtime>` and :option:`--py-runtime-threads <litestar run --py-runtime-threads>` configure Granian's ASGI Python runtime and runtime thread count.
 - :option:`--loop <litestar run --loop>` selects the Python event-loop implementation (``auto``, ``asyncio``, ``uvloop``, ``rloop``, ``winloop``, or ``zuvloop``).
 - :option:`--backlog <litestar run --backlog>` limits queued connections on the listening socket (per worker on Linux TCP sockets and shared across workers on UDS, Windows, and macOS).
 - :option:`--backpressure <litestar run --backpressure>` limits requests queued for the Python interpreter per worker. Pair it with :option:`--backpressure-timeout <litestar run --backpressure-timeout>` and :option:`--backpressure-response <litestar run --backpressure-response>` to bound queue wait time and return ``429``, ``503``, or ``524`` on overload rather than exhausting per-worker database connection pools inside the application.
 
-The base installation includes no optional event loop. Install an optional loop
-extra and select it explicitly when validating it:
+``asyncio`` is the default Python runtime. ``trio`` works on Litestar 2 and
+Litestar 3 after installing the ``trio`` package separately. ``tonio`` and
+``tonio-colored`` are accepted by the CLI, but Litestar does not run on them in
+testing on Litestar 2 or Litestar 3 with Python ``3.14t``.
+
+The base installation includes no optional event loop. When ``--loop auto`` is
+active (the default), Granian picks the first installed loop in this order:
+``rloop``, ``zuvloop``, ``uvloop``, ``winloop``, then ``asyncio``. Install an
+optional loop extra when you want a specific implementation:
 
 .. tab-set::
 
@@ -78,30 +100,22 @@ Then pass :option:`--loop <litestar run --loop>` to ``litestar run``:
 
 .. code-block:: bash
 
-   litestar --app docs.examples.app:app run --loop uvloop
+   litestar --app example:app run --loop uvloop
 
 The equivalent extras are ``rloop`` (Unix), ``winloop`` (Windows), and
 ``zuvloop`` (Python ``>= 3.12``) on platforms where those packages are
-available. The public default remains ``--loop auto``.
+available.
 
 HTTP, WebSockets, and TLS
 -------------------------
 
 - :option:`--http <litestar run --http>` ``auto`` forwards both HTTP/1 and HTTP/2 settings.
 - :option:`--http <litestar run --http>` ``1`` forwards only HTTP/1 settings.
-- :option:`--http <litestar run --http>` ``2`` forwards only HTTP/2 settings and supports WebSockets over HTTP/2 (RFC 8441) unless :option:`--no-ws <litestar run --no-ws>` is passed.
+- :option:`--http <litestar run --http>` ``2`` forwards only HTTP/2 settings and supports WebSockets over HTTP/2 (RFC 8441) unless :option:`--no-ws <litestar run --no-ws>` is passed. HTTP/1.1 clients are rejected with or without TLS. Without TLS, clients must also start with prior-knowledge HTTP/2 directly, which browsers do not do; use ``--http auto`` to serve both HTTP/1.1 and HTTP/2.
 
-For Granian-managed TLS, pass both a certificate and its PKCS#8 private key:
-
-.. code-block:: bash
-
-   litestar --app docs.examples.app:app run --ssl-certificate server.crt --ssl-keyfile server.key
-
-Use repeatable :option:`--ssl-ciphers <litestar run --ssl-ciphers>` to restrict
-rustls cipher suites in preference order (TLS 1.3 requires at least one TLS 1.3
-cipher suite). :option:`--ssl-client-verify <litestar run --ssl-client-verify>`
-also requires :option:`--ssl-ca <litestar run --ssl-ca>`. A reverse proxy can
-terminate TLS instead when that matches your deployment boundary.
+For Granian-managed TLS, pass a certificate and a PKCS#8 private key (or
+terminate TLS at a reverse proxy). See :doc:`deployment` for key conversion,
+cipher suite configuration, mutual TLS (mTLS), and local self-signed certificates.
 
 Worker Environment and Lifecycle
 --------------------------------

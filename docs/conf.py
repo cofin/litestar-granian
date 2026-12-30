@@ -201,6 +201,11 @@ html_theme_options: dict[str, Any] = {
                     "summary": "Run your first Litestar app on Granian",
                 },
                 {
+                    "title": "Migration (v0.19)",
+                    "url": "migration/v0.19",
+                    "summary": "Granian 3.0 upgrade notes and removed flags",
+                },
+                {
                     "title": "Migration (v0.16)",
                     "url": "migration/v0.16",
                     "summary": "Upgrade notes for the supervised runtime model",
@@ -234,7 +239,12 @@ html_theme_options: dict[str, Any] = {
                 {
                     "title": "Deployment & TLS",
                     "url": "guides/deployment",
-                    "summary": "Signal handling, shutdown deadlines, and Linux socket tuning",
+                    "summary": "Containers, systemd, reverse proxies, TLS, and signals",
+                },
+                {
+                    "title": "Troubleshooting",
+                    "url": "guides/troubleshooting",
+                    "summary": "Common startup errors, causes, and fixes",
                 },
             ],
         },
@@ -258,7 +268,7 @@ html_theme_options: dict[str, Any] = {
                     "summary": "Complete litestar run option reference grouped by subsystem",
                 },
                 {
-                    "title": "Compatibility & Behaviour",
+                    "title": "Compatibility & Behavior",
                     "url": "reference/compatibility",
                     "summary": "Supported versions, aliases, env precedence, and extras",
                 },

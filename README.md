@@ -31,7 +31,7 @@ Or with `pip`:
 pip install litestar-granian
 ```
 
-Install an optional event loop extra when needed (`uvloop`, `rloop`, or `winloop`):
+Install an optional event loop extra when needed (`uvloop`, `rloop`, `winloop`, or `zuvloop`):
 
 ```bash
 uv add "litestar-granian[uvloop]"
@@ -71,15 +71,16 @@ litestar --app example:app run
 | **Process Supervision** | Runs `server_lifespan` context managers once in the parent process and forwards `SIGINT`/`SIGTERM` cleanly across the Granian worker process group. |
 | **Log Formatter Bridge** | Reconstructs Litestar's active standard, JSON, or `structlog` formatters inside Granian workers, or accepts an explicit `--log-config` override. |
 | **Native Static Files** | Serves static asset directories directly from Granian via `--static-path-mount` or automatic `GranianPlugin(static="auto")` discovery. |
-| **Event Loops & Runtimes** | Supports `asyncio`, `uvloop`, `rloop`, and `winloop` across Python 3.11–3.15, including free-threaded `3.14t` and `3.15t` builds. |
+| **Event Loops & Runtimes** | Supports `asyncio`, `uvloop`, `rloop`, `winloop`, and `zuvloop` across Python 3.11–3.15, including free-threaded `3.14t` and `3.15t` builds. |
 
 ## Documentation
 
-- **[Getting Started & Quickstart](https://cofin.github.io/litestar-granian/getting-started/quickstart.html)** — installation, first server run, and `v0.16` migration notes.
+- **[Getting Started & Quickstart](https://cofin.github.io/litestar-granian/getting-started/quickstart.html)** — installation, first server run, and migration notes (`v0.19` and `v0.16`).
 - **[Configuration & Runtime](https://cofin.github.io/litestar-granian/guides/configuration.html)** — bindings, workers, runtime threads, HTTP/2, reload, and event loops.
 - **[Logging & Metrics](https://cofin.github.io/litestar-granian/guides/logging-and-metrics.html)** — automatic formatter matching, custom log configs, and Prometheus metrics.
 - **[Static Files](https://cofin.github.io/litestar-granian/guides/static-files.html)** — native Rust static asset mounts and SPA index rewrites.
-- **[Deployment & TLS](https://cofin.github.io/litestar-granian/guides/deployment.html)** — signal handling, container deployments, UNIX domain sockets, TLS, and mTLS.
+- **[Deployment & TLS](https://cofin.github.io/litestar-granian/guides/deployment.html)** — containers, Kubernetes, systemd, reverse proxies, Unix sockets, TLS, and mTLS.
+- **[Troubleshooting](https://cofin.github.io/litestar-granian/guides/troubleshooting.html)** — common startup errors, causes, and fixes.
 - **[API & CLI Reference](https://cofin.github.io/litestar-granian/reference/)** — `GranianPlugin` API, `litestar run` CLI options, and compatibility notes.
 
 ## Contributing & License

@@ -5,7 +5,8 @@ Setting Up the Environment
 --------------------------
 
 1. Run ``make install-uv`` to install `uv <https://docs.astral.sh/uv/>`_ if not already installed.
-2. Run ``make install`` to install all dependencies and pre-commit hooks.
+2. Run ``make install`` to install all dependencies.
+3. Run ``uvx prek install`` if you want git hooks locally, or ``uvx prek run --all-files`` before opening a pull request.
 
 Code Contributions
 ------------------
@@ -66,7 +67,7 @@ with ``make docs``.
 Creating a New Release
 ----------------------
 
-1. Increment the version in `pyproject.toml <https://github.com/cofin/litestar-granian/blob/main/pyproject.toml>`_ following `Semantic Versioning <https://semver.org/>`_ and `PEP 440 <https://peps.python.org/pep-0440/>`_.
-2. `Draft a new release <https://github.com/cofin/litestar-granian/releases/new>`_ on GitHub using ``vMAJOR.MINOR.PATCH`` as both the tag and release title.
-3. Commit your changes and push to ``main``.
-4. Publish the release and verify that the GitHub Actions release workflow completes cleanly.
+1. Update ``docs/changelog.rst`` with the release changes.
+2. Run ``make release bump=patch`` (or ``minor`` / ``major``) to bump the version, rebuild docs, and build distributions.
+3. Open a pull request with the release commit and merge it to ``main``.
+4. `Draft and publish a new release <https://github.com/cofin/litestar-granian/releases/new>`_ on GitHub using ``vMAJOR.MINOR.PATCH`` as both the tag and release title. Publishing the release triggers the PyPI publish workflow.

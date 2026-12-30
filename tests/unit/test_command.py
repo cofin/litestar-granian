@@ -446,8 +446,12 @@ def test_litestar_reload_filters_use_compatibility_runner() -> None:
     )
 
     assert built.argv[:4] == [sys.executable, "-m", "litestar_granian._runner", "app:app"]
-    assert json.loads(built.environment["LITESTAR_GRANIAN_RELOAD_INCLUDES"]) == ["*.html"]
-    assert json.loads(built.environment["LITESTAR_GRANIAN_RELOAD_EXCLUDES"]) == ["*.tmp"]
+    includes = built.environment["LITESTAR_GRANIAN_RELOAD_INCLUDES"]
+    excludes = built.environment["LITESTAR_GRANIAN_RELOAD_EXCLUDES"]
+    assert includes is not None
+    assert excludes is not None
+    assert json.loads(includes) == ["*.html"]
+    assert json.loads(excludes) == ["*.tmp"]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="inherited file descriptors are POSIX-only")
@@ -622,6 +626,62 @@ def test_granian_cli_params_are_not_mutated() -> None:
     assert all(parameter.envvar is None for parameter in by_name.values())
     assert by_name["working_dir"].help == "Set the working directory"
     assert by_name["http"].help == "HTTP version"
+
+
+@pytest.mark.parametrize(
+    "option_name",
+    ["app", "interface", "factory", "version", "blocking_threads", "blocking_threads_idle_timeout"],
+)
+def test_unsupported_granian_env_vars_are_masked_from_child(
+    option_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env_name = f"GRANIAN_{option_name.upper()}"
+    monkeypatch.setenv(env_name, "value")
+
+    built = build_granian_command(_env(), _options())
+    try:
+        assert built.environment[env_name] is None
+        assert os.environ[env_name] == "value"
+    finally:
+        built.cleanup()
+
+
+@pytest.mark.parametrize(("free_threaded", "masked"), [(False, False), (True, True)])
+def test_granian_workers_kill_timeout_env_is_masked_only_on_free_threaded(
+    free_threaded: bool,
+    masked: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GRANIAN_WORKERS_KILL_TIMEOUT", "10")
+
+    built = build_granian_command(_env(), _options(workers_kill_timeout=10), free_threaded=free_threaded)
+    try:
+        assert ("GRANIAN_WORKERS_KILL_TIMEOUT" in built.environment) is masked
+        if masked:
+            assert built.environment["GRANIAN_WORKERS_KILL_TIMEOUT"] is None
+        assert os.environ["GRANIAN_WORKERS_KILL_TIMEOUT"] == "10"
+    finally:
+        built.cleanup()
+
+
+def test_unset_unsupported_granian_env_vars_are_not_added(monkeypatch: pytest.MonkeyPatch) -> None:
+    for option_name in (
+        "app",
+        "interface",
+        "factory",
+        "version",
+        "blocking_threads",
+        "blocking_threads_idle_timeout",
+        "workers_kill_timeout",
+    ):
+        monkeypatch.delenv(f"GRANIAN_{option_name.upper()}", raising=False)
+
+    built = build_granian_command(_env(), _options(), free_threaded=True)
+    try:
+        assert built.environment == {}
+    finally:
+        built.cleanup()
 
 
 def test_reload_does_not_mutate_global_multiprocessing_state() -> None:

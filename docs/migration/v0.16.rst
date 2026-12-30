@@ -35,7 +35,7 @@ Behavior to Review
 
 - :option:`--workers <litestar run --workers>` has a minimum of ``1`` and no CPU-derived ceiling.
 - Protocol-specific settings are forwarded only for the selected HTTP mode.
-- HTTP/2-only mode (:option:`--http <litestar run --http>` ``2``) disables WebSockets.
+- In ``v0.16`` through ``v0.18``, HTTP/2-only mode (:option:`--http <litestar run --http>` ``2``) disabled WebSockets. Starting in ``v0.19``, WebSockets over HTTP/2 are enabled by default; see :doc:`v0.19`.
 - :option:`--ssl-client-verify <litestar run --ssl-client-verify>` requires :option:`--ssl-ca <litestar run --ssl-ca>`.
 - Metrics remain explicit and disabled by default (:option:`--metrics <litestar run --metrics>`).
 - The parent hard-shutdown deadline equals :option:`--workers-kill-timeout <litestar run --workers-kill-timeout>` plus five seconds.

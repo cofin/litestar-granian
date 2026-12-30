@@ -58,6 +58,29 @@ def test_supervisor_passes_child_environment_and_file_descriptors(monkeypatch: p
 
 
 @posix_only
+def test_supervisor_removes_none_environment_entries_from_child(monkeypatch: pytest.MonkeyPatch) -> None:
+    process = MagicMock(pid=123, returncode=0)
+    process.wait.return_value = 0
+    popen = MagicMock(return_value=process)
+    monkeypatch.setenv("GRANIAN_BLOCKING_THREADS", "4")
+    monkeypatch.setenv("KEEP_ME", "yes")
+    monkeypatch.setattr(subprocess, "Popen", popen)
+
+    exit_code = GranianSupervisor(
+        ["python", "-m", "granian", "app:app"],
+        kill_timeout=5,
+        environment={"GRANIAN_BLOCKING_THREADS": None, "EXTRA": "1"},
+    ).run()
+
+    assert exit_code == 0
+    child_environment = popen.call_args.kwargs["env"]
+    assert "GRANIAN_BLOCKING_THREADS" not in child_environment
+    assert child_environment["KEEP_ME"] == "yes"
+    assert child_environment["EXTRA"] == "1"
+    assert os.environ["GRANIAN_BLOCKING_THREADS"] == "4"
+
+
+@posix_only
 def test_pending_termination_signal_is_forwarded_after_child_attachment(monkeypatch: pytest.MonkeyPatch) -> None:
     process = MagicMock(pid=123, returncode=0)
     process.wait.return_value = 0

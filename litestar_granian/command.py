@@ -52,11 +52,15 @@ GRANIAN_OPTIONS: dict[str, Option] = {
 
 @dataclass(slots=True)
 class GranianCommand:
-    """Resolved Granian child command, environment, and temporary files."""
+    """Resolved Granian child command, environment, and temporary files.
+
+    Environment entries mapped to ``None`` remove inherited variables from the
+    child process without mutating the parent environment.
+    """
 
     argv: list[str]
     temporary_files: tuple[Path, ...] = ()
-    environment: dict[str, str] = field(default_factory=dict)
+    environment: dict[str, str | None] = field(default_factory=dict)
     pass_fds: tuple[int, ...] = ()
 
     def cleanup(self) -> None:
@@ -87,6 +91,7 @@ def build_granian_command(
     """
     is_free_threaded = is_free_threaded_build() if free_threaded is None else free_threaded
     runner_module, environment, pass_fds = _compatibility_process(options)
+    _mask_unsupported_granian_env(environment, is_free_threaded=is_free_threaded)
     argv = [sys.executable, "-m", runner_module, env.app_path, "--interface=asgi"]
 
     raw_http = options.get("http")
@@ -135,7 +140,7 @@ def _finalize_log_config(
     argv: list[str],
     env: "LitestarEnv",
     options: Mapping[str, Any],
-    environment: dict[str, str],
+    environment: dict[str, str | None],
     pass_fds: tuple[int, ...],
 ) -> GranianCommand:
     explicit_log_config = options.get("log_config")
@@ -171,11 +176,11 @@ def _render_option(parameter: Option, value: Any) -> list[str]:
     return [f"{flag}={item.value if isinstance(item, Enum) else item}" for item in values]
 
 
-def _compatibility_process(options: Mapping[str, Any]) -> tuple[str, dict[str, str], tuple[int, ...]]:
+def _compatibility_process(options: Mapping[str, Any]) -> tuple[str, dict[str, str | None], tuple[int, ...]]:
     reload_include = tuple(options.get("reload_include") or ())
     reload_exclude = tuple(options.get("reload_exclude") or ())
     fd = options.get("fd")
-    environment: dict[str, str] = {}
+    environment: dict[str, str | None] = {}
     if reload_include:
         environment["LITESTAR_GRANIAN_RELOAD_INCLUDES"] = json.dumps(reload_include)
     if reload_exclude:
@@ -185,6 +190,14 @@ def _compatibility_process(options: Mapping[str, Any]) -> tuple[str, dict[str, s
     use_compat_runner = bool(reload_include or reload_exclude or fd is not None)
     runner_module = "litestar_granian._runner" if use_compat_runner else "granian"
     return runner_module, environment, (fd,) if fd is not None else ()
+
+
+def _mask_unsupported_granian_env(environment: dict[str, str | None], *, is_free_threaded: bool) -> None:
+    masked_options = (*_UNSUPPORTED_OPTIONS, "workers_kill_timeout") if is_free_threaded else _UNSUPPORTED_OPTIONS
+    for name in masked_options:
+        env_name = f"GRANIAN_{name.upper()}"
+        if env_name in os.environ:
+            environment[env_name] = None
 
 
 def _resolve_working_dir(env: "LitestarEnv", explicit_working_dir: Path | None) -> tuple[Path | None, str | None]:

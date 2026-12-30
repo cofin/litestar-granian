@@ -32,7 +32,9 @@ class GranianSupervisor:
 
     POSIX blocks in :meth:`subprocess.Popen.wait` and enforces the forced-kill
     deadline with an ``ITIMER_REAL`` alarm. Windows has no interval timer, so it
-    polls the child and compares :attr:`deadline` instead.
+    polls the child and compares :attr:`deadline` instead. Entries in
+    ``environment`` mapped to ``None`` remove inherited variables from the
+    child process without modifying ``os.environ``.
     """
 
     def __init__(
@@ -40,7 +42,7 @@ class GranianSupervisor:
         command: Sequence[str],
         *,
         kill_timeout: float,
-        environment: dict[str, str] | None = None,
+        environment: dict[str, str | None] | None = None,
         pass_fds: tuple[int, ...] = (),
         platform: str = sys.platform,
     ) -> None:
@@ -65,7 +67,9 @@ class GranianSupervisor:
         """
         popen_kwargs: dict[str, Any] = {}
         if self.environment:
-            popen_kwargs["env"] = {**os.environ, **self.environment}
+            popen_kwargs["env"] = {
+                key: value for key, value in {**os.environ, **self.environment}.items() if value is not None
+            }
         if self.platform == "win32":
             popen_kwargs["creationflags"] = _CREATE_NEW_PROCESS_GROUP
         else:

@@ -11,9 +11,9 @@ Pair every URL route prefix with one directory mount:
 
 .. code-block:: bash
 
-   litestar --app docs.examples.app:app run --static-path-route /assets --static-path-mount docs/examples/static
+   litestar --app example:app run --static-path-route /assets --static-path-mount static
 
-The example directory contains:
+Save this file as ``static/index.html``:
 
 .. literalinclude:: /examples/static/index.html
    :language: html
@@ -28,17 +28,23 @@ Provider Auto-Discovery
 -----------------------
 
 ``GranianPlugin(static="auto")`` inspects the Litestar application for exactly
-one registered plugin with a callable ``get_static_server_config()`` method. A
-valid native static configuration must provide:
+one registered plugin with a callable ``get_static_server_config()`` method:
 
-- Local absolute URL routes
-- Existing, non-empty directories
-- One consistent directory-index value across mounts
+.. literalinclude:: /examples/static_provider.py
+   :language: python
 
-If no provider is registered, multiple providers are present, the application is
-mounted under an ASGI sub-path, paths are unsafe, or the returned configuration
-is malformed, :class:`~litestar_granian.GranianPlugin` logs a single ``INFO``
-message and leaves Litestar's Python static router in place. Explicit
+The returned object uses these fields:
+
+- ``mounts``: non-empty sequence of mount objects, each with ``route`` (local absolute URL path), ``directory`` (existing non-empty directory path), and optional ``directory_index`` (filename only, consistent across all mounts).
+- ``placement`` (optional): ``"native"`` to promote mounts to Granian, or ``"asgi"`` to keep Litestar static routing.
+- ``reason`` (optional): explanation logged when falling back (also checks ``fallback_reason``).
+
+If no provider is registered, multiple providers are present, the provider
+selects ASGI placement, paths are unsafe, or the returned configuration is
+malformed, :class:`~litestar_granian.GranianPlugin` logs
+``Using Litestar for static files`` at ``INFO`` level (and the detailed reason
+at ``DEBUG`` level on the ``litestar_granian.static`` logger) and leaves
+Litestar's Python static router in place. Explicit
 :option:`--static-path-route <litestar run --static-path-route>` and
 :option:`--static-path-mount <litestar run --static-path-mount>` CLI options
 always take precedence over auto-discovery.

@@ -61,9 +61,11 @@ Explicit Configuration
 ----------------------
 
 :option:`--log-config <litestar run --log-config>` is a complete Granian logging
-override that bypasses automatic formatter matching.
+override that bypasses automatic formatter matching. It does not enable request
+access logs on its own; pass :option:`--access-log <litestar run --access-log>`
+as well when you want access log lines.
 
-This example uses direct ``stdout`` handlers:
+Save this as ``logging.json``:
 
 .. literalinclude:: /examples/logging.json
    :language: json
@@ -72,13 +74,57 @@ Run it with:
 
 .. code-block:: bash
 
-   litestar --app docs.examples.app:app run --log-config docs/examples/logging.json
+   litestar --app example:app run --log-config logging.json
 
 Granian server logging and access logging remain independent:
 
 - Use :option:`--granian-no-log <litestar run --granian-no-log>` to disable server logs.
 - Use :option:`--access-log <litestar run --access-log>` (or :option:`--granian-access-log <litestar run --granian-access-log>`) to enable request access logs.
-- Use :option:`--access-log-fmt <litestar run --access-log-fmt>` (or :option:`--granian-access-log-fmt <litestar run --granian-access-log-fmt>`) to customize the access log format string, including Granian 2.8+'s ``%(header{...})s`` request header atom such as ``%(header{x-forwarded-for})s``.
+- Use :option:`--access-log-fmt <litestar run --access-log-fmt>` (or :option:`--granian-access-log-fmt <litestar run --granian-access-log-fmt>`) to customize the access log format string.
+
+Access Log Format
+-----------------
+
+The default access log format is:
+
+.. code-block:: text
+
+   [%(time)s] %(addr)s - "%(method)s %(path)s %(protocol)s" %(status)d %(dt_ms).3f
+
+Available format fields:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``%(addr)s``
+     - Client remote address.
+   * - ``%(time)s``
+     - Request timestamp in local time (``%Y-%m-%d %H:%M:%S %z``).
+   * - ``%(dt_ms).3f``
+     - Request duration in milliseconds.
+   * - ``%(status)d``
+     - HTTP response status code.
+   * - ``%(path)s``
+     - Request path.
+   * - ``%(query_string)s``
+     - Raw query string without the leading ``?``.
+   * - ``%(method)s``
+     - HTTP method.
+   * - ``%(scheme)s``
+     - Request scheme (``http`` or ``https``).
+   * - ``%(protocol)s``
+     - Protocol version string (for example ``HTTP/1.1``).
+   * - ``%(header{name})s``
+     - Request header value (case-insensitive); ``-`` when missing.
+
+Custom format example:
+
+.. code-block:: bash
+
+   litestar --app example:app run --access-log --access-log-fmt '%(addr)s %(method)s %(path)s %(query_string)s %(protocol)s %(scheme)s %(status)d %(dt_ms).2f ua=%(header{user-agent})s'
 
 Metrics
 -------
@@ -88,11 +134,15 @@ is passed:
 
 .. code-block:: bash
 
-   litestar --app docs.examples.app:app run --metrics
+   litestar --app example:app run --metrics
 
-This exposes Granian server and worker metrics. When no Litestar Prometheus
-middleware or plugin is detected, the command warns that application-level
-request metrics are not included. Configure the exporter endpoint with
+By default, Granian serves metrics at ``http://127.0.0.1:9090/metrics``.
+Configure the exporter endpoint with
 :option:`--metrics-address <litestar run --metrics-address>`,
 :option:`--metrics-port <litestar run --metrics-port>`, and
 :option:`--metrics-scrape-interval <litestar run --metrics-scrape-interval>`.
+
+This exposes Granian server and worker metrics only. When no Litestar
+Prometheus middleware or plugin is detected, the command warns that
+application-level request metrics are not included. To export request metrics,
+register Litestar's `PrometheusPlugin <https://docs.litestar.dev/latest/usage/metrics/prometheus.html>`_.
