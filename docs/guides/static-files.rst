@@ -40,7 +40,9 @@ The returned object uses these fields:
 - ``reason`` (optional): explanation logged when falling back (also checks ``fallback_reason``).
 
 If no provider is registered, multiple providers are present, the provider
-selects ASGI placement, paths are unsafe, or the returned configuration is
+selects ASGI placement, the application is mounted under a URL sub-path
+(:option:`--url-path-prefix <litestar run --url-path-prefix>` or a non-root
+``Litestar(path=...)``), paths are unsafe, or the returned configuration is
 malformed, :class:`~litestar_granian.GranianPlugin` logs
 ``Using Litestar for static files`` at ``INFO`` level (and the detailed reason
 at ``DEBUG`` level on the ``litestar_granian.static`` logger) and leaves

@@ -39,8 +39,8 @@ def _placement_config(placement: Any, *mounts: Any, reason: str | None = None) -
     return SimpleNamespace(placement=placement, mounts=mounts, reason=reason)
 
 
-def _app(*plugins: Any) -> SimpleNamespace:
-    return SimpleNamespace(plugins=plugins)
+def _app(*plugins: Any, path: str | None = None) -> SimpleNamespace:
+    return SimpleNamespace(plugins=plugins, path=path)
 
 
 def test_valid_structural_provider_is_selected(tmp_path: Path) -> None:
@@ -200,3 +200,74 @@ def test_fallback_reason_is_logged_once_without_console_output(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == ""
+
+
+@pytest.mark.parametrize("prefix", ["/sub", "/sub/", "sub", "/api/v1"])
+def test_subpath_url_path_prefix_falls_back_without_calling_provider(
+    prefix: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    provider = MagicMock()
+    provider.get_static_server_config.side_effect = AssertionError("provider must not be called")
+
+    with caplog.at_level(logging.DEBUG, logger="litestar_granian.static"):
+        selection = resolve_static_mounts(_app(provider), static_mode="auto", url_path_prefix=prefix)
+
+    assert selection is None
+    provider.get_static_server_config.assert_not_called()
+    assert [r.getMessage() for r in caplog.records if r.levelno == logging.INFO] == ["Using Litestar for static files"]
+    assert any("url_path_prefix" in r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG)
+
+
+@pytest.mark.parametrize("prefix", [None, "", "/", "///", "   "])
+def test_root_url_path_prefix_allows_provider_discovery(tmp_path: Path, prefix: str | None) -> None:
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "app.js").write_text("ok")
+
+    selection = resolve_static_mounts(
+        _app(StaticProvider(_config(_mount(assets))), path="/"),
+        static_mode="auto",
+        url_path_prefix=prefix,
+    )
+
+    assert selection is not None
+    assert selection.routes == ("/assets",)
+    assert selection.mounts == (assets,)
+
+
+@pytest.mark.parametrize("app_path", ["/sub", "/api/v1"])
+def test_subpath_app_path_falls_back_without_calling_provider(
+    app_path: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    provider = MagicMock()
+    provider.get_static_server_config.side_effect = AssertionError("provider must not be called")
+
+    with caplog.at_level(logging.DEBUG, logger="litestar_granian.static"):
+        selection = resolve_static_mounts(_app(provider, path=app_path), static_mode="auto")
+
+    assert selection is None
+    provider.get_static_server_config.assert_not_called()
+    assert [r.getMessage() for r in caplog.records if r.levelno == logging.INFO] == ["Using Litestar for static files"]
+    assert any("app.path" in r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG)
+
+
+def test_explicit_mounts_bypass_subpath_fallback(tmp_path: Path) -> None:
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    provider = MagicMock()
+    provider.get_static_server_config.side_effect = AssertionError("provider must not be called")
+
+    selection = resolve_static_mounts(
+        _app(provider, path="/sub"),
+        static_mode="auto",
+        explicit_routes=("/sub/assets",),
+        explicit_mounts=(assets,),
+        url_path_prefix="/sub",
+    )
+
+    assert selection is not None
+    assert selection.routes == ("/sub/assets",)
+    assert selection.mounts == (assets,)
+    provider.get_static_server_config.assert_not_called()

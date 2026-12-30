@@ -29,8 +29,13 @@ def resolve_static_mounts(
     explicit_routes: tuple[str, ...] = (),
     explicit_mounts: tuple[Path, ...] = (),
     explicit_directory_index: str | None = None,
+    url_path_prefix: str | None = None,
 ) -> StaticMounts | None:
     """Resolve explicit mounts or one structural static provider.
+
+    Auto-discovery falls back to Litestar when the application is mounted under
+    a non-root ``url_path_prefix`` or ``app.path``, because Granian matches
+    native static routes against raw request paths without prefixing.
 
     Returns:
         Validated native mounts, or ``None`` when Litestar should serve them.
@@ -49,6 +54,11 @@ def resolve_static_mounts(
         )
     if static_mode == "off":
         return None
+    if _has_subpath(url_path_prefix):
+        return _fallback(f"application is mounted under url_path_prefix={url_path_prefix!r}")
+    app_path = getattr(app, "path", None)
+    if _has_subpath(app_path):
+        return _fallback(f"application is mounted under app.path={app_path!r}")
 
     providers = [provider for provider in app.plugins if callable(getattr(provider, "get_static_server_config", None))]
     if len(providers) != 1:
@@ -127,6 +137,10 @@ def _is_local_absolute_route(route: object) -> bool:
         return False
     parsed = urlsplit(route)
     return not parsed.scheme and not parsed.netloc and not parsed.query and not parsed.fragment
+
+
+def _has_subpath(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip().strip("/"))
 
 
 def _directory_has_entries(directory: Path) -> bool:

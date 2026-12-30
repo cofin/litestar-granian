@@ -128,6 +128,7 @@ def _append_static_options(argv: list[str], env: "LitestarEnv", options: Mapping
         explicit_routes=tuple(options.get("static_path_route") or ()),
         explicit_mounts=tuple(options.get("static_path_mount") or ()),
         explicit_directory_index=options.get("static_path_dir_to_file"),
+        url_path_prefix=options.get("url_path_prefix"),
     )
     if static_config is not None:
         argv.extend(_render_option(GRANIAN_OPTIONS["static_path_route"], static_config.routes))
