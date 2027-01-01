@@ -159,12 +159,12 @@ html_css_files = ["custom.css", "syntax-highlighting.css"]
 html_favicon = "assets/favicon.svg"
 
 html_meta = {
-    "description": "Granian HTTP and WebSocket server plugin for Litestar applications.",
-    "keywords": "asgi, asgi-server, granian, http2, litestar, litestar-plugin, python, rust, web-server, websockets",
+    "description": "Run Litestar apps on Granian's Rust ASGI server with HTTP/2, WebSockets, native static files, and free-threaded Python.",
+    "keywords": "asgi, asgi-server, asyncio, free-threaded, granian, http, http2, litestar, litestar-plugin, python, rust, static-files, structlog, uvloop, web-server, websockets",
     "author": "Litestar Organization",
     "og:title": "Litestar Granian Documentation",
     "og:type": "website",
-    "og:description": "Granian HTTP and WebSocket server plugin for Litestar applications.",
+    "og:description": "Run Litestar apps on Granian's Rust ASGI server with HTTP/2, WebSockets, native static files, and free-threaded Python.",
     "og:site_name": "Litestar Granian",
     "twitter:card": "summary_large_image",
 }
