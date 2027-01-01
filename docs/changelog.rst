@@ -3,6 +3,21 @@ Changelog
 
 All notable changes to ``litestar-granian`` are documented in this file.
 
+0.20.0
+------
+
+Changed
+~~~~~~~
+
+- Aligned ``litestar_granian._cli_compat.LitestarCLIPrimitives`` with Litestar 3's public ``litestar.cli`` exports (``LitestarEnv``, ``create_ssl_files``, and ``show_app_info``), removed ``litestar.cli.commands.core`` imports, replaced ``CommaSplittedPath``, ``isatty``, and ``console`` imports with local helpers, and entered CLI plugin ``server_lifespan`` hooks directly from ``app.plugins.cli`` (`#108 <https://github.com/cofin/litestar-granian/pull/108>`_).
+- Bumped ``amannn/action-semantic-pull-request`` from ``6.1.4`` to ``6.1.5`` in GitHub Actions workflows (`#106 <https://github.com/cofin/litestar-granian/pull/106>`_).
+
+Fixed
+~~~~~
+
+- Synced ``LitestarEnv.host`` and ``LitestarEnv.port`` before entering CLI plugin server lifespans in ``litestar_granian.cli._run_supervised`` alongside ``LITESTAR_APP``, ``LITESTAR_HOST``, and ``LITESTAR_PORT`` (`#108 <https://github.com/cofin/litestar-granian/pull/108>`_).
+- Made ``GranianPlugin(static="auto")`` fall back to Litestar static routing in ``resolve_static_mounts`` when mounted under a non-root URL sub-path via ``--url-path-prefix``, ``GRANIAN_URL_PATH_PREFIX``, or ``Litestar(path=...)``, while keeping explicit ``--static-path-route`` and ``--static-path-mount`` options authoritative (`#105 <https://github.com/cofin/litestar-granian/pull/105>`_).
+
 0.19.1
 ------
 
