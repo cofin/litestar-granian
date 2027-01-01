@@ -198,10 +198,10 @@ def test_free_threaded_usage_errors_precede_command_and_supervisor_startup(
     option_name: str,
 ) -> None:
     build_command = MagicMock()
-    server_lifespan = MagicMock()
+    enter_server_lifespans = MagicMock()
     monkeypatch.setattr(cli, "is_free_threaded_build", lambda: True, raising=False)
     monkeypatch.setattr(cli, "build_granian_command", build_command)
-    monkeypatch.setattr(cli, "_server_lifespan", server_lifespan)
+    monkeypatch.setattr(cli, "_enter_server_lifespans", enter_server_lifespans)
 
     result, run_supervised = invoke_run(*args)
 
@@ -209,7 +209,7 @@ def test_free_threaded_usage_errors_precede_command_and_supervisor_startup(
     assert f"{option_name} is not supported on free-threaded Python" in _plain_output(result.output)
     build_command.assert_not_called()
     run_supervised.assert_not_called()
-    server_lifespan.assert_not_called()
+    enter_server_lifespans.assert_not_called()
 
 
 def test_ordinary_build_forwards_reload_and_worker_rss(
@@ -389,6 +389,25 @@ def test_litestar_reload_filters_are_forwarded_and_enable_reload(
     assert "--reload" in built.argv
     assert json.loads(built.environment["LITESTAR_GRANIAN_RELOAD_INCLUDES"]) == ["*.html"]
     assert json.loads(built.environment["LITESTAR_GRANIAN_RELOAD_EXCLUDES"]) == ["*.tmp"]
+
+
+def test_reload_filter_envvars_split_on_commas(
+    invoke_run: RunCliFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli, "is_free_threaded_build", lambda: False, raising=False)
+    result, run_supervised = invoke_run(
+        env={
+            "LITESTAR_RELOAD_INCLUDES": "*.py,*.html",
+            "LITESTAR_RELOAD_EXCLUDES": "*.tmp,*.bak",
+        }
+    )
+
+    assert result.exit_code == 0, result.output
+    built = run_supervised.call_args.args[1]
+    assert "--reload" in built.argv
+    assert json.loads(built.environment["LITESTAR_GRANIAN_RELOAD_INCLUDES"]) == ["*.py", "*.html"]
+    assert json.loads(built.environment["LITESTAR_GRANIAN_RELOAD_EXCLUDES"]) == ["*.tmp", "*.bak"]
 
 
 @pytest.mark.parametrize(

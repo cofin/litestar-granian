@@ -3,17 +3,19 @@
 import copy
 import os
 import sys
-from contextlib import ExitStack
+from contextlib import AbstractContextManager, ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from granian.constants import PyRuntimes, SSLCipherSuites, SSLProtocols
 from granian.log import LogLevels
 
-from litestar_granian._cli_compat import load_click_primitives, load_litestar_cli_primitives
+from litestar_granian._cli_compat import create_console, load_click_primitives, load_litestar_cli_primitives
 from litestar_granian.supervisor import GranianSupervisor, SignalForwarder
 
 if TYPE_CHECKING:
+    from typing import ClassVar
+
     from click import Choice, Context, IntRange, UsageError, command
     from click import Path as ClickPath
     from click.core import ParameterSource
@@ -22,14 +24,8 @@ if TYPE_CHECKING:
     from litestar import Litestar
     from litestar.cli._utils import (
         LitestarEnv,  # pyright: ignore[reportPrivateImportUsage]
-        console,  # pyright: ignore[reportPrivateImportUsage]
         create_ssl_files,  # pyright: ignore[reportPrivateImportUsage]
-        isatty,  # type: ignore[attr-defined,unused-ignore]
         show_app_info,  # pyright: ignore[reportPrivateImportUsage]
-    )
-    from litestar.cli.commands.core import (
-        CommaSplittedPath,
-        _server_lifespan,  # pyright: ignore[reportPrivateUsage]
     )
 
     from litestar_granian.command import (
@@ -38,9 +34,14 @@ if TYPE_CHECKING:
         build_granian_command,
         is_free_threaded_build,
     )
+
+    class _CommaSplittedPath(ClickPath[Any]):
+        envvar_list_splitter: ClassVar[str] = ","
+
 else:
     _click_primitives = load_click_primitives()
     Choice = _click_primitives.choice
+    _CommaSplittedPath = _click_primitives.comma_splitted_path
     ClickPath = _click_primitives.path
     Context = _click_primitives.context
     Exit = _click_primitives.exit_error
@@ -50,12 +51,8 @@ else:
     command = _click_primitives.command
 
     _litestar_cli = load_litestar_cli_primitives()
-    CommaSplittedPath = _litestar_cli.comma_splitted_path
     LitestarEnv = _litestar_cli.env
-    _server_lifespan = _litestar_cli.server_lifespan
-    console = _litestar_cli.console
     create_ssl_files = _litestar_cli.create_ssl_files
-    isatty = _litestar_cli.isatty
     show_app_info = _litestar_cli.show_app_info
 
     from granian.cli import Duration, EnumType, option
@@ -66,6 +63,8 @@ else:
         build_granian_command,
         is_free_threaded_build,
     )
+
+console = create_console()
 
 
 ASGI_PY_RUNTIMES: tuple[PyRuntimes, ...] = (
@@ -126,12 +125,12 @@ _HELP_OVERRIDES: dict[str, str] = {
     "--reload-dir",
     "--reload-paths",
     "reload_paths",
-    type=CommaSplittedPath(
+    type=_CommaSplittedPath(
         exists=True,
         file_okay=True,
         dir_okay=True,
         readable=True,
-        path_type=Path,  # pyright: ignore[reportArgumentType]
+        path_type=Path,
     ),
     multiple=True,
     help="Paths to watch for changes; repeatable",
@@ -140,7 +139,7 @@ _HELP_OVERRIDES: dict[str, str] = {
 @option(
     "-I",
     "--reload-include",
-    type=CommaSplittedPath(),
+    type=_CommaSplittedPath(),
     multiple=True,
     help="Glob patterns for files to include when watching for file changes",
     envvar="LITESTAR_RELOAD_INCLUDES",
@@ -148,7 +147,7 @@ _HELP_OVERRIDES: dict[str, str] = {
 @option(
     "-E",
     "--reload-exclude",
-    type=CommaSplittedPath(),
+    type=_CommaSplittedPath(),
     multiple=True,
     help="Glob patterns for files to exclude when watching for file changes",
     envvar="LITESTAR_RELOAD_EXCLUDES",
@@ -356,7 +355,7 @@ def run_command(ctx: Context, **options: Any) -> None:
             ssl_certificate = Path(certificate_path)
             ssl_keyfile = Path(keyfile_path)
 
-        if not options["quiet_console"] and isatty():
+        if not options["quiet_console"] and sys.stdout.isatty():
             console.rule("Starting [blue]Granian[/] supervisor", align="left")
             show_app_info(env.app)
 
@@ -417,12 +416,31 @@ def _run_supervised(
             pass_fds=built_command.pass_fds,
         )
         signal_forwarder = SignalForwarder(supervisor)
+        env.host = host
+        env.port = port
         for name, value in (("LITESTAR_APP", env.app_path), ("LITESTAR_HOST", host), ("LITESTAR_PORT", str(port))):
             _export_environment(stack, name, value)
         stack.callback(signal_forwarder.restore)
-        stack.enter_context(_server_lifespan(env.app))
+        _enter_server_lifespans(stack, env.app)
         signal_forwarder.install()
         return supervisor.run()
+
+
+def _enter_server_lifespans(stack: ExitStack, app: "Litestar") -> None:
+    """Enter registered CLI plugin server lifespans in registration order.
+
+    Iterates the public ``app.plugins.cli`` tuple so Litestar 2.25+ and 3.0
+    work without importing ``litestar.cli.commands.core._server_lifespan``.
+    Both ``@contextmanager`` methods and direct ``AbstractContextManager``
+    instances are entered; plugins without ``server_lifespan`` are skipped.
+    """
+    for plugin in app.plugins.cli:
+        manager: Any = getattr(plugin, "server_lifespan", None)
+        if manager is None:
+            continue
+        if not isinstance(manager, AbstractContextManager):
+            manager = manager(app)
+        stack.enter_context(manager)
 
 
 def _validate_cli_options(
