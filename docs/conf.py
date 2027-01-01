@@ -133,15 +133,15 @@ linkcheck_ignore = [
     r"^http://127\.0\.0\.1(?::\d+)?(?:/.*)?$",
     r"^https://discord\.gg/",
     r"^https://img\.shields\.io/",
-    r"^https://cofin\.github\.io/litestar-granian/",
+    r"^https://litestar-org\.github\.io/litestar-granian/",
 ]
 
 pygments_style = "default"
 html_theme = "shibuya"
 html_title = "Litestar Granian"
 html_short_title = "Granian"
-html_baseurl = "https://cofin.github.io/litestar-granian/"
-llms_txt_base_url = "https://cofin.github.io/litestar-granian/"
+html_baseurl = "https://litestar-org.github.io/litestar-granian/"
+llms_txt_base_url = "https://litestar-org.github.io/litestar-granian/"
 html_static_path = ["_static", "assets"]
 html_extra_path = [
     "assets/favicon.ico",
@@ -171,7 +171,7 @@ html_meta = {
 
 html_context = {
     "source_type": "github",
-    "source_user": "cofin",
+    "source_user": "litestar-org",
     "source_repo": "litestar-granian",
     "version": release,
 }
@@ -181,7 +181,7 @@ html_theme_options: dict[str, Any] = {
     "accent_color": "amber",
     "light_logo": "_static/logo.svg",
     "dark_logo": "_static/logo.svg",
-    "github_url": "https://github.com/cofin/litestar-granian",
+    "github_url": "https://github.com/litestar-org/litestar-granian",
     "discord_url": "https://discord.gg/litestar",
     "navigation_with_keys": True,
     "globaltoc_expand_depth": 1,

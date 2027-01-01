@@ -19,13 +19,13 @@
    .. container:: badges
       :name: badges
 
-      .. image:: https://img.shields.io/github/actions/workflow/status/cofin/litestar-granian/ci.yml?labelColor=202235&logo=github&logoColor=edb641&label=CI
+      .. image:: https://img.shields.io/github/actions/workflow/status/litestar-org/litestar-granian/ci.yml?labelColor=202235&logo=github&logoColor=edb641&label=CI
          :alt: GitHub Actions CI Workflow Status
-         :target: https://github.com/cofin/litestar-granian/actions/workflows/ci.yml
+         :target: https://github.com/litestar-org/litestar-granian/actions/workflows/ci.yml
 
-      .. image:: https://img.shields.io/github/actions/workflow/status/cofin/litestar-granian/docs.yml?labelColor=202235&logo=github&logoColor=edb641&label=Docs
+      .. image:: https://img.shields.io/github/actions/workflow/status/litestar-org/litestar-granian/docs.yml?labelColor=202235&logo=github&logoColor=edb641&label=Docs
          :alt: Documentation Build Workflow Status
-         :target: https://github.com/cofin/litestar-granian/actions/workflows/docs.yml
+         :target: https://github.com/litestar-org/litestar-granian/actions/workflows/docs.yml
 
       .. image:: https://img.shields.io/pypi/v/litestar-granian?labelColor=202235&color=edb641&logo=python&logoColor=edb641
          :alt: PyPI Version
@@ -37,7 +37,7 @@
 
       .. image:: https://img.shields.io/pypi/l/litestar-granian?labelColor=202235&color=edb641
          :alt: MIT License
-         :target: https://github.com/cofin/litestar-granian/blob/main/LICENSE
+         :target: https://github.com/litestar-org/litestar-granian/blob/main/LICENSE
 
 .. rst-class:: lead
 
