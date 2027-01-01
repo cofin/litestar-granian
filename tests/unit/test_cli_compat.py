@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import subprocess
 import sys
-from contextlib import nullcontext
 from types import ModuleType
 from typing import Any
 
@@ -36,6 +36,10 @@ def test_load_click_primitives_prefers_rich_click() -> None:
     assert primitives.parameter_source is ParameterSource
     assert primitives.exit_error is Exit
     assert callable(primitives.command)
+    assert issubclass(primitives.comma_splitted_path, click.Path)
+    assert primitives.comma_splitted_path.__name__ == "_CommaSplittedPath"
+    assert primitives.comma_splitted_path.envvar_list_splitter == ","
+    assert primitives.comma_splitted_path().split_envvar_value("a,b") == ["a", "b"]
 
 
 def test_load_click_primitives_falls_back_to_click(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -52,6 +56,10 @@ def test_load_click_primitives_falls_back_to_click(monkeypatch: pytest.MonkeyPat
     assert primitives.usage_error is click.UsageError
     assert primitives.parameter_source is ParameterSource
     assert primitives.exit_error is Exit
+    assert issubclass(primitives.comma_splitted_path, click.Path)
+    assert primitives.comma_splitted_path.__name__ == "_CommaSplittedPath"
+    assert primitives.comma_splitted_path.envvar_list_splitter == ","
+    assert primitives.comma_splitted_path().split_envvar_value("a,b") == ["a", "b"]
 
 
 def test_load_click_primitives_raises_when_click_missing(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -76,24 +84,19 @@ def test_load_click_primitives_raises_when_click_submodule_missing(monkeypatch: 
 
 def test_load_litestar_cli_primitives_prefers_public_exports(monkeypatch: pytest.MonkeyPatch) -> None:
     public_mod = ModuleType("litestar.cli")
-    core_mod = ModuleType("litestar.cli.commands.core")
-    comma_path = type("PublicCommaPath", (), {})
     env_cls = type("PublicEnv", (), {})
-    fake_console = PlainConsole()
     ssl_fn = object()
-    isatty_fn = object()
     show_info_fn = object()
-    lifespan_fn = nullcontext
 
     public_mod.__dict__.update({
-        "CommaSplittedPath": comma_path,
+        "LitestarCLIException": type("PublicCLIException", (Exception,), {}),
         "LitestarEnv": env_cls,
-        "console": fake_console,
+        "LitestarGroup": type("PublicGroup", (), {}),
         "create_ssl_files": ssl_fn,
-        "isatty": isatty_fn,
+        "litestar_group": object(),
         "show_app_info": show_info_fn,
+        "validate_ssl_file_paths": object(),
     })
-    core_mod.__dict__["_server_lifespan"] = lifespan_fn
 
     imported: list[str] = []
 
@@ -101,8 +104,6 @@ def test_load_litestar_cli_primitives_prefers_public_exports(monkeypatch: pytest
         imported.append(name)
         if name == "litestar.cli":
             return public_mod
-        if name == "litestar.cli.commands.core":
-            return core_mod
         msg = f"unexpected import: {name}"
         raise AssertionError(msg)
 
@@ -110,54 +111,53 @@ def test_load_litestar_cli_primitives_prefers_public_exports(monkeypatch: pytest
 
     resolved = load_litestar_cli_primitives()
 
-    assert imported == ["litestar.cli", "litestar.cli.commands.core"]
-    assert resolved.comma_splitted_path is comma_path
+    assert imported == ["litestar.cli"]
+    assert tuple(field.name for field in dataclasses.fields(resolved)) == (
+        "create_ssl_files",
+        "env",
+        "show_app_info",
+    )
     assert resolved.env is env_cls
-    assert resolved.console is fake_console
     assert resolved.create_ssl_files is ssl_fn
-    assert resolved.isatty is isatty_fn
     assert resolved.show_app_info is show_info_fn
-    assert resolved.server_lifespan is lifespan_fn
 
 
-def test_load_litestar_cli_primitives_falls_back_to_private_modules_and_plain_console(
+def test_load_litestar_cli_primitives_falls_back_to_utils_without_core(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     public_mod = ModuleType("litestar.cli")
     utils_mod = ModuleType("litestar.cli._utils")
-    core_mod = ModuleType("litestar.cli.commands.core")
-    comma_path = type("CoreCommaPath", (), {})
     env_cls = type("UtilsEnv", (), {})
     ssl_fn = object()
-    isatty_fn = object()
     show_info_fn = object()
-    lifespan_fn = nullcontext
 
     utils_mod.__dict__.update({
         "LitestarEnv": env_cls,
         "create_ssl_files": ssl_fn,
-        "isatty": isatty_fn,
         "show_app_info": show_info_fn,
-    })
-    core_mod.__dict__.update({
-        "CommaSplittedPath": comma_path,
-        "_server_lifespan": lifespan_fn,
     })
 
     modules = {
         "litestar.cli": public_mod,
         "litestar.cli._utils": utils_mod,
-        "litestar.cli.commands.core": core_mod,
     }
-    monkeypatch.setattr(importlib, "import_module", lambda name: modules[name])
-    monkeypatch.setitem(sys.modules, "rich", None)
+    imported: list[str] = []
+
+    def fake_import(name: str) -> ModuleType:
+        imported.append(name)
+        if name in modules:
+            return modules[name]
+        msg = f"unexpected import: {name}"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(importlib, "import_module", fake_import)
 
     resolved = load_litestar_cli_primitives()
 
-    assert resolved.comma_splitted_path is comma_path
+    assert imported == ["litestar.cli", "litestar.cli._utils"]
     assert resolved.env is env_cls
-    assert resolved.server_lifespan is lifespan_fn
-    assert isinstance(resolved.console, PlainConsole)
+    assert resolved.create_ssl_files is ssl_fn
+    assert resolved.show_app_info is show_info_fn
 
 
 @pytest.mark.parametrize(

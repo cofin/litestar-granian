@@ -24,6 +24,7 @@ __all__ = (
     "strip_rich_markup",
 )
 
+_LITESTAR_CLI_EXPORTS: tuple[str, ...] = ("LitestarEnv", "create_ssl_files", "show_app_info")
 _RICH_MARKUP_RE = re.compile(r"(\\*)\[(/?(?:[a-zA-Z][a-zA-Z0-9_ ]*)?)\]|(\\*)\[")
 
 
@@ -32,6 +33,7 @@ class ClickPrimitives:
     """Resolved Click or Rich-Click decorators, types, and exception classes."""
 
     choice: Any
+    comma_splitted_path: Any
     command: Any
     context: Any
     exit_error: Any
@@ -44,14 +46,10 @@ class ClickPrimitives:
 
 @dataclass(frozen=True, slots=True)
 class LitestarCLIPrimitives:
-    """Resolved Litestar CLI helpers and console output object."""
+    """Resolved Litestar CLI helpers."""
 
-    comma_splitted_path: Any
-    console: Any
     create_ssl_files: Any
     env: Any
-    isatty: Any
-    server_lifespan: Any
     show_app_info: Any
 
 
@@ -227,6 +225,7 @@ def load_click_primitives() -> ClickPrimitives:
 
     return ClickPrimitives(
         choice=click_ui.Choice,
+        comma_splitted_path=_build_comma_splitted_path(click_ui.Path),
         command=click_ui.command,
         context=click_ui.Context,
         exit_error=click_exceptions.Exit,
@@ -241,12 +240,11 @@ def load_click_primitives() -> ClickPrimitives:
 def load_litestar_cli_primitives() -> LitestarCLIPrimitives:
     """Resolve Litestar CLI helpers, preferring public ``litestar.cli`` exports.
 
-    Checks ``litestar.cli`` first for forward compatibility with public CLI
-    re-exports, then falls back to ``litestar.cli._utils`` and
-    ``litestar.cli.commands.core`` for Litestar 2.25+ and earlier 3.0 layouts.
+    Checks ``litestar.cli`` first for Litestar 3 public re-exports and falls
+    back to ``litestar.cli._utils`` on Litestar 2.25+.
 
     Returns:
-        Resolved Litestar CLI helpers and console output object.
+        Resolved Litestar CLI helpers.
 
     Raises:
         MissingDependencyException: When Litestar CLI dependencies are unavailable.
@@ -255,32 +253,13 @@ def load_litestar_cli_primitives() -> LitestarCLIPrimitives:
     resolved: dict[str, Any] = {}
 
     public_module, last_error = _try_import("litestar.cli", last_error)
-    _collect_attrs(
-        public_module,
-        resolved,
-        (
-            "CommaSplittedPath",
-            "LitestarEnv",
-            "console",
-            "create_ssl_files",
-            "isatty",
-            "show_app_info",
-            "_server_lifespan",
-        ),
-    )
+    _collect_attrs(public_module, resolved, _LITESTAR_CLI_EXPORTS)
 
-    if not _has_all(resolved, ("LitestarEnv", "create_ssl_files", "isatty", "show_app_info")):
+    if not _has_all(resolved, _LITESTAR_CLI_EXPORTS):
         utils_module, last_error = _try_import("litestar.cli._utils", last_error)
-        _collect_attrs(
-            utils_module, resolved, ("LitestarEnv", "console", "create_ssl_files", "isatty", "show_app_info")
-        )
+        _collect_attrs(utils_module, resolved, _LITESTAR_CLI_EXPORTS)
 
-    if not _has_all(resolved, ("CommaSplittedPath", "_server_lifespan")):
-        core_module, last_error = _try_import("litestar.cli.commands.core", last_error)
-        _collect_attrs(core_module, resolved, ("CommaSplittedPath", "_server_lifespan"))
-
-    required = ("CommaSplittedPath", "LitestarEnv", "create_ssl_files", "isatty", "show_app_info", "_server_lifespan")
-    if not _has_all(resolved, required):
+    if not _has_all(resolved, _LITESTAR_CLI_EXPORTS):
         if isinstance(last_error, MissingDependencyException):
             raise last_error
         package = _missing_package_name(last_error)
@@ -288,15 +267,22 @@ def load_litestar_cli_primitives() -> LitestarCLIPrimitives:
             raise MissingDependencyException(package=package, extra="cli") from last_error
         raise MissingDependencyException(package=package, extra="cli")
 
-    console = resolved["console"] if resolved.get("console") is not None else create_console()
     return LitestarCLIPrimitives(
-        comma_splitted_path=resolved["CommaSplittedPath"],
-        console=console,
         create_ssl_files=resolved["create_ssl_files"],
         env=resolved["LitestarEnv"],
-        isatty=resolved["isatty"],
-        server_lifespan=resolved["_server_lifespan"],
         show_app_info=resolved["show_app_info"],
+    )
+
+
+def _build_comma_splitted_path(path_type: type[Any]) -> type[Any]:
+    return type(
+        "_CommaSplittedPath",
+        (path_type,),
+        {
+            "__doc__": "Click Path parameter type splitting comma-delimited environment variables.",
+            "__module__": __name__,
+            "envvar_list_splitter": ",",
+        },
     )
 
 
