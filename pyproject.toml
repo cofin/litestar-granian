@@ -5,45 +5,64 @@
 [project]
 authors = [{ name = "Cody Fincher", email = "cody@litestar.dev" }]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 5 - Production/Stable",
   "Environment :: Web Environment",
-  "License :: OSI Approved :: MIT License",
+  "Framework :: AsyncIO",
+  "Framework :: Litestar",
+  "Framework :: Litestar :: 2",
+  "Framework :: Litestar :: 3",
+  "Framework :: Trio",
+  "Intended Audience :: Developers",
+  "Intended Audience :: System Administrators",
   "Natural Language :: English",
   "Operating System :: OS Independent",
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: 3.15",
-  "Programming Language :: Python",
+  "Programming Language :: Python :: Free Threading :: 3 - Stable",
+  "Programming Language :: Python :: Implementation :: CPython",
+  "Topic :: Internet :: WWW/HTTP",
+  "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
+  "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
   "Topic :: Software Development",
+  "Topic :: Software Development :: Libraries :: Application Frameworks",
+  "Topic :: Software Development :: Libraries :: Python Modules",
   "Typing :: Typed",
-  "Intended Audience :: Developers",
-  "Intended Audience :: System Administrators",
 ]
 dependencies = [
   "litestar>=2.25.0",
   "granian[all]>=3.0.0",
 ]
-description = "Granian HTTP and WebSocket server plugin for Litestar applications."
+description = "Run Litestar apps on Granian's Rust ASGI server with HTTP/2, WebSockets, native static files, and free-threaded Python."
 keywords = [
   "asgi",
   "asgi-server",
+  "asyncio",
+  "free-threaded",
   "granian",
+  "http",
   "http2",
   "litestar",
   "litestar-plugin",
   "python",
   "rust",
+  "static-files",
+  "structlog",
+  "uvloop",
   "web-server",
   "websockets",
 ]
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 maintainers = [{ name = "Litestar Developers", email = "hello@litestar.dev" }]
 name = "litestar-granian"
 readme = "README.md"
 requires-python = ">=3.11"
-version = "0.19.1"
+version = "0.20.0"
 
 [project.urls]
 Changelog = "https://cofin.github.io/litestar-granian/changelog.html"
@@ -52,6 +71,7 @@ Documentation = "https://cofin.github.io/litestar-granian/"
 Funding = "https://github.com/sponsors/litestar-org"
 Homepage = "https://cofin.github.io/litestar-granian/"
 Issues = "https://github.com/cofin/litestar-granian/issues"
+Releases = "https://github.com/cofin/litestar-granian/releases"
 Source = "https://github.com/cofin/litestar-granian"
 
 
@@ -67,44 +87,71 @@ zuvloop = ["granian[zuvloop]>=3.0.0"]
 ######################
 [build-system]
 build-backend = "hatchling.build"
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 
 [tool.hatch.build.targets.sdist]
-dev-mode-dirs = ["."]
-exclude = ["/.agents", "/.beads", "/.geminiignore", "/.github", "/docs"]
+exclude = [
+  "/.agent",
+  "/.agents",
+  "/.beads",
+  "/.claude",
+  "/.codex",
+  "/.dolt",
+  "/.gemini",
+  "/.geminiignore",
+  "/.github",
+  "/AGENTS.md",
+  "/CLAUDE.md",
+  "/GEMINI.md",
+  "/docs",
+  "/tests/AGENTS.md",
+  "/uv.toml",
+]
 
-[tool.hatch.metadata]
-allow-direct-references = true
+[tool.hatch.build.targets.wheel]
+packages = ["litestar_granian"]
 
 #####################
 # Environment Setup #
 #####################
 [tool.uv]
 default-groups = ["dev"]
+exclude-newer = "7 days"
 
-# Test environment with test-only dependencies
+[tool.uv.exclude-newer-package]
+granian = false
+litestar = false
+polyfactory = false
+ruff = false
+
 [dependency-groups]
-dev = [
-  # - Release
+build = [
   "bump-my-version",
-  # - Linting
+]
+dev = [
+  { include-group = "build" },
+  { include-group = "lint" },
+  { include-group = "test" },
+]
+lint = [
   "mypy",
+  "pyright",
   "ruff",
   "slotscheck",
-  "pyright",
-  # - Testing
+]
+test = [
+  "anyio",
+  "coverage[toml]",
   "litestar[testing]>=2.25.0",
+  "pytest",
+  "pytest-cov",
+  "pytest-sugar",
+  "pytest-timeout",
+  "pytest-xdist",
   "rich>=13.0.0",
   "rich-click>=1.9",
   "structlog>=26.1.0",
-  "anyio",
   "websockets",
-  "coverage[toml]",
-  "pytest",
-  "pytest-timeout",
-  "pytest-cov",
-  "pytest-sugar",
-  "pytest-xdist",
 ]
 doc = [
   "shibuya>=2026.7.12",
@@ -170,7 +217,7 @@ source = ["litestar_granian"]
 #####################
 
 [tool.ruff]
-fix = true
+fix = false
 line-length = 120
 lint.fixable = ["ALL"]
 lint.ignore = [
@@ -189,9 +236,9 @@ lint.ignore = [
   "compare-to-empty-string", # empty string comparisons
   "redefined-loop-name", # `for` loop variable overwritten
   "if-with-same-arms",  # Combine `if` branches using logical `or` operator
-  "whitespace-before-punctuation",    # Whitespace before :, needed for black compatibility and also `ruff format`
+  "whitespace-before-punctuation",    # Whitespace before :, needed for ruff format
   "single-line-implicit-string-concatenation",  # causes unexpected behaviour with formatter
-  "line-too-long",    # pycodestyle line too long, handled by black
+  "line-too-long",    # pycodestyle line too long, handled by ruff format
   "undocumented-public-module",    # pydocstyle - missing docstring in public module
   "undocumented-public-class",    # pydocstyle - missing docstring in public class
   "undocumented-public-method",    # pydocstyle - missing docstring in public method
@@ -237,8 +284,8 @@ lint.ignore = [
 lint.select = ["ALL"]
 # Allow unused variables when underscore-prefixed.
 lint.dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
-preview = true                                                    # preview features & checks, use with caution
-src = ["litestar_granian","tools","example", "tests/", "docs/"]
+preview = true
+src = ["litestar_granian", "tests", "tools", "docs"]
 target-version = "py311"
 
 [tool.ruff.format]
@@ -257,19 +304,15 @@ ban-relative-imports = "all"
 # Allow print/pprint
 "__init__.py" = ['unused-import', 'undocumented-public-package']
 "__main__.py" = ["module-import-not-at-top-of-file"]
-"docs/*" = ["suspicious-subprocess-import", "implicit-namespace-package","self-assigning-variable","builtin-variable-shadowing","commented-out-code","redefined-while-unused"]
+"docs/*" = ["suspicious-subprocess-import", "implicit-namespace-package", "self-assigning-variable", "builtin-variable-shadowing", "commented-out-code", "redefined-while-unused"]
 "tools/*" = ["suspicious-subprocess-import"]
-"examples/*" = ["print","docstring-missing-returns"]
-# Tests can use magic values, assertions, and relative imports
+# Tests can use assertions and relative imports
 "tests/**/*" = [
-  "magic-value-comparison",
   "assert",
   "relative-imports",
   "commented-out-code",
   "missing-return-type-undocumented-public-function",
   "missing-type-function-argument",
-  "undocumented-public-function",
-  "undocumented-public-package",
   "print",
   "suspicious-subprocess-import",
   "no-self-use",
@@ -284,7 +327,6 @@ ban-relative-imports = "all"
   "f-string-in-exception",    # exception message f-strings OK in tests
   "suppressible-exception",   # contextlib.suppress isn't always clearer in test teardown
   "literal-membership",  # set-literal-for-membership noise in small tuples
-  "too-many-arguments",  # test fixtures/parametrize can grow arg lists
   "pytest-fixture-autouse",
 ]
 
@@ -302,6 +344,8 @@ strict-imports = false
 disallow_any_generics = false
 disallow_untyped_decorators = true
 implicit_reexport = false
+packages = ["litestar_granian", "tests", "tools.docs", "tools.sphinx_ext"]
+python_version = "3.11"
 show_error_codes = true
 strict = true
 warn_redundant_casts = true
@@ -309,18 +353,22 @@ warn_return_any = true
 warn_unreachable = true
 warn_unused_configs = true
 warn_unused_ignores = true
-packages = "litestar_granian,tests,tools.docs,tools.sphinx_ext"
 
 [[tool.mypy.overrides]]
 disable_error_code = "attr-defined"
 disallow_untyped_decorators = false
 module = "tests.*"
 
+[tool.pyright]
+exclude = ["docs/_build", ".venv", "dist"]
+include = ["litestar_granian", "tests", "tools"]
+pythonVersion = "3.11"
+
 [tool.bumpversion]
 allow_dirty = true
 commit = false
 commit_args = "--no-verify"
-current_version = "0.19.1"
+current_version = "0.20.0"
 ignore_missing_files = false
 ignore_missing_version = false
 message = "chore(release): bump to v{new_version}"

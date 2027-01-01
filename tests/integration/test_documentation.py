@@ -277,12 +277,16 @@ def test_readme_and_project_metadata_align_with_deployed_docs() -> None:
     description = pyproject["project"]["description"]
     urls = pyproject["project"]["urls"]
 
-    assert description == "Granian HTTP and WebSocket server plugin for Litestar applications."
+    assert description == (
+        "Run Litestar apps on Granian's Rust ASGI server with HTTP/2, WebSockets, "
+        "native static files, and free-threaded Python."
+    )
     assert description in readme
     assert f'"description": "{description}"' in conf_text
     assert urls["Homepage"] == "https://cofin.github.io/litestar-granian/"
     assert urls["Documentation"] == "https://cofin.github.io/litestar-granian/"
     assert urls["Changelog"] == "https://cofin.github.io/litestar-granian/changelog.html"
+    assert urls["Releases"] == "https://github.com/cofin/litestar-granian/releases"
     assert "https://cofin.github.io/litestar-granian/getting-started/quickstart.html" in readme
     assert "https://cofin.github.io/litestar-granian/reference/cli.html" in readme
 

@@ -1,10 +1,10 @@
 :layout: landing
-:description: Run Litestar applications on Granian while preserving Litestar server lifespans, signal supervision, logging formatters, and static asset serving.
+:description: Run Litestar apps on Granian's Rust ASGI server with HTTP/2, WebSockets, native static files, and free-threaded Python.
 
 .. title:: Litestar Granian
 
 .. meta::
-   :keywords: Litestar, Granian, ASGI, HTTP/2, WebSocket, Python, Rust, server
+   :keywords: Litestar, Granian, ASGI, HTTP/2, WebSocket, Python, Rust, free-threaded, uvloop, static files, server
 
 .. container::
    :name: home-head
@@ -41,7 +41,7 @@
 
 .. rst-class:: lead
 
-   Granian HTTP and WebSocket server plugin for `Litestar <https://litestar.dev/>`_ applications.
+   Run `Litestar <https://litestar.dev/>`_ apps on Granian's Rust ASGI server with HTTP/2, WebSockets, native static files, and free-threaded Python.
 
 Run Litestar applications on `Granian <https://github.com/emmett-framework/granian>`_ while preserving Litestar server lifespans, signal supervision, logging formatters, and native static asset serving.
 

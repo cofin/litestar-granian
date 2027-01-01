@@ -155,7 +155,7 @@ def test_queue_listener_output_formatter_is_discovered_without_lifecycle_changes
     formatter = PrefixFormatter(prefix="listener")
     output_handler = logging.StreamHandler()
     output_handler.setFormatter(formatter)
-    queue_handler = logging.handlers.QueueHandler(queue.SimpleQueue())
+    queue_handler: Any = logging.handlers.QueueHandler(queue.SimpleQueue())
     listener = logging.handlers.QueueListener(queue_handler.queue, output_handler)
     queue_handler.listener = listener
     logger = _new_logger()
