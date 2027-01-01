@@ -82,7 +82,7 @@ def test_sphinx_config_and_css_follow_standards() -> None:
     assert "viewcode_follow_imported_members = False" in conf_text
     assert "toc_object_entries = False" in conf_text
     assert 'html_theme = "shibuya"' in conf_text
-    assert 'llms_txt_base_url = "https://cofin.github.io/litestar-granian/"' in conf_text
+    assert 'llms_txt_base_url = "https://litestar-org.github.io/litestar-granian/"' in conf_text
     assert '"tools.sphinx_ext.llms_txt"' in conf_text
     assert '"tools.sphinx_ext.redirects"' in conf_text
     assert ".sy-rside" in css_text
@@ -283,12 +283,12 @@ def test_readme_and_project_metadata_align_with_deployed_docs() -> None:
     )
     assert description in readme
     assert f'"description": "{description}"' in conf_text
-    assert urls["Homepage"] == "https://cofin.github.io/litestar-granian/"
-    assert urls["Documentation"] == "https://cofin.github.io/litestar-granian/"
-    assert urls["Changelog"] == "https://cofin.github.io/litestar-granian/changelog.html"
-    assert urls["Releases"] == "https://github.com/cofin/litestar-granian/releases"
-    assert "https://cofin.github.io/litestar-granian/getting-started/quickstart.html" in readme
-    assert "https://cofin.github.io/litestar-granian/reference/cli.html" in readme
+    assert urls["Homepage"] == "https://litestar-org.github.io/litestar-granian/"
+    assert urls["Documentation"] == "https://litestar-org.github.io/litestar-granian/"
+    assert urls["Changelog"] == "https://litestar-org.github.io/litestar-granian/changelog.html"
+    assert urls["Releases"] == "https://github.com/litestar-org/litestar-granian/releases"
+    assert "https://litestar-org.github.io/litestar-granian/getting-started/quickstart.html" in readme
+    assert "https://litestar-org.github.io/litestar-granian/reference/cli.html" in readme
 
 
 def test_every_displayed_artifact_exists_is_referenced_and_is_exercisable() -> None:

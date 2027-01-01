@@ -65,14 +65,14 @@ requires-python = ">=3.11"
 version = "0.20.0"
 
 [project.urls]
-Changelog = "https://cofin.github.io/litestar-granian/changelog.html"
+Changelog = "https://litestar-org.github.io/litestar-granian/changelog.html"
 Discord = "https://discord.gg/litestar"
-Documentation = "https://cofin.github.io/litestar-granian/"
+Documentation = "https://litestar-org.github.io/litestar-granian/"
 Funding = "https://github.com/sponsors/litestar-org"
-Homepage = "https://cofin.github.io/litestar-granian/"
-Issues = "https://github.com/cofin/litestar-granian/issues"
-Releases = "https://github.com/cofin/litestar-granian/releases"
-Source = "https://github.com/cofin/litestar-granian"
+Homepage = "https://litestar-org.github.io/litestar-granian/"
+Issues = "https://github.com/litestar-org/litestar-granian/issues"
+Releases = "https://github.com/litestar-org/litestar-granian/releases"
+Source = "https://github.com/litestar-org/litestar-granian"
 
 
 [project.optional-dependencies]

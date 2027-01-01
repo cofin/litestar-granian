@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 __all__ = ("SphinxLlmsGenerator", "on_build_finished", "setup")
 
-_DEFAULT_BASE_URL = "https://cofin.github.io/litestar-granian/"
+_DEFAULT_BASE_URL = "https://litestar-org.github.io/litestar-granian/"
 _DEFAULT_TITLE = "Litestar Granian"
 _DEFAULT_TAGLINE = "Run Litestar apps on Granian's Rust ASGI server with HTTP/2, WebSockets, native static files, and free-threaded Python."
 _EXCLUDED_DOCS = frozenset({"genindex", "modindex", "py-modindex", "search"})
