@@ -11,6 +11,15 @@ Setting Up the Environment
 Code Contributions
 ------------------
 
+.. important::
+   We use a vouching system here, so PRs from outside contributors without an existing vouch are closed automatically.
+   Before opening a PR, talk through the problem and your approach on an
+   `issue <https://github.com/litestar-org/litestar-granian/issues>`_, in
+   `GitHub Discussions <https://github.com/litestar-org/litestar-granian/discussions>`_, or on
+   `Discord <https://discord.gg/litestar>`_. Using AI tools to help write code is fine if you understand the changes,
+   explain them yourself, and follow our
+   `AI Policy <https://github.com/litestar-org/litestar-granian/blob/main/AI_POLICY.md>`_.
+
 Workflow
 ~~~~~~~~
 
@@ -21,7 +30,10 @@ Workflow
 5. Run ``make lint`` or ``uvx prek run --all-files`` to run linters and formatters.
 6. Commit your changes to ``git``.
 7. Push the changes to your fork.
-8. Open a `pull request <https://docs.github.com/en/pull-requests>`_ with a descriptive Conventional Commit title indicating what it changes.
+8. Open a `pull request <https://docs.github.com/en/pull-requests>`_ directly on GitHub once vouched (if you opened one
+   before being vouched, a maintainer commenting ``!vouch`` on the closed pull request will reopen it automatically).
+   Keep "Allow edits by maintainers" enabled on personal forks if you would like maintainers to help with small fixes.
+   Give it a descriptive Conventional Commit title indicating what it changes.
 
 .. tip::
 

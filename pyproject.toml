@@ -408,4 +408,4 @@ version = "{current_version}"
 
 [tool.codespell]
 ignore-words-list = ["fo", "granian"]
-skip = 'uv.lock'
+skip = 'uv.lock, .github/VOUCHED.td'
